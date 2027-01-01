@@ -82,7 +82,7 @@ scene.add(terrain, forest.group, shore, water);
 // Urutan gambar dari dekat ke jauh: pohon dekat, benda tepi danau, pohon jauh, lalu tanah dan gunung.
 // Piksel tanah yang tertutup pohon tidak ikut dihitung. Semua mesh berpusat di (0,0,0), jadi three tidak bisa mengurutkannya sendiri.
 forest.group.children.forEach((m) => { m.renderOrder = -2; });
-forest.meshes.forEach((l, i) => l.forEach((m) => m.order(-6 + i)));
+forest.meshes.forEach((l, i) => l.forEach((m) => m.order([-6, -4, -3, -2, -5][i])));
 shore.children.forEach((m) => { m.renderOrder = -5.5; });
 reflection.camera.layers.enable(LAYER.proxy);
 reflection.hidden.push(water);
@@ -150,7 +150,7 @@ document.addEventListener('pointerlockchange', () => { document.getElementById('
 
 // Alat uji: dipakai tools/qa/shot.mjs.
 window.__qa = {
-  trees: () => forest.near.filter((t) => t.B[0] > 13).map((t) => [t.x, t.z, t.B[0], t.B[1]]), go: (x, z, az, pitch = 0.03) => { player.place(x, z, az, pitch); settle(); eye.snap(camera); }, trail: (deg, side) => trail.point(deg, side), height: (x, z) => hf.height(x, z), 
+  wind: () => ({ terlindung: +ambience.shelter.toFixed(2), angin: +ambience.beds.angin.gain.value.toFixed(3) }), trees: () => forest.near.filter((t) => t.B[0] > 13).map((t) => [t.x, t.z, t.B[0], t.B[1]]), go: (x, z, az, pitch = 0.03) => { player.place(x, z, az, pitch); settle(); eye.snap(camera); }, trail: (deg, side) => trail.point(deg, side), height: (x, z) => hf.height(x, z), 
   floating: () => scanFloating(shore, (x, z) => hf.height(x, z)),
   // Kamera bebas untuk video dan uji jalan: satu panggilan = satu frame sepanjang `dt` detik.
   film(dt, pos, look, fov = 50) {

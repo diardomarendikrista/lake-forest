@@ -5,7 +5,7 @@ import { rng } from '../core/random.js';
  * Cemara subalpin: batang + kartu cabang yang melengkung dan berlipat V.
  * Satuan: tinggi pohon = 1. Atribut `shade` = oklusi di dalam tajuk (0 gelap, 1 luar).
  */
-export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.06, trunkSides = 7, twigs = 0, lean: tip = 0.02, round = false, cut = 1, side: lop = 0, bare = false }) {
+export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.06, trunkSides = 7, twigs = 0, twigSize = 1, lean: tip = 0.02, round = false, cut = 1, side: lop = 0, bare = false }) {
   const r = rng(seed);
   const pos = [], nor = [], uv = [], shade = [], idx = [];
   const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), side = new THREE.Vector3(), nrm = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Vector3();
@@ -57,7 +57,7 @@ export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.0
     for (let i = 0; i < n; i++) {
       const f = 0.12 + (0.86 * (i + r() * 0.5)) / n, tip = i === n - 1, sgn = i % 2 ? 1 : -1;
       const a2 = ang + (tip ? 0 : sgn * (1.05 - 0.45 * f + (r() - 0.5) * 0.4)), pp = pitch * 0.6 - droop * f + (r() - 0.4) * 0.5;
-      const l2 = Math.min(0.06, Math.max(0.018 * Math.min(1, 0.35 + k * 5), len * (tip ? 0.32 : 0.62 * Math.sin(Math.PI * (0.25 + 0.68 * f))))) * (0.85 + r() * 0.4);
+      const l2 = Math.min(0.06, Math.max(0.018 * Math.min(1, 0.35 + k * 5), len * (tip ? 0.32 : 0.62 * Math.sin(Math.PI * (0.25 + 0.68 * f))))) * (0.85 + r() * 0.4) * twigSize;
       card(along(f), new THREE.Vector3(Math.cos(a2) * Math.cos(pp), Math.sin(pp), Math.sin(a2) * Math.cos(pp)), l2, l2 * 0.98, (r() - 0.5) * 1.3, 0.25 + r() * 0.3, 0.16, 1, k, t);
     }
   }

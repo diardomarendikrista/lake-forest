@@ -76,7 +76,8 @@ There is no dynamic global illumination. Light does not bounce from sunlit groun
 
 - **Height field** (`heightfield.js`): a 7.5 m grid for the mountains and a 0.5 m grid around the lake, blended at the edge. Water level is `y = 0`.
 - **Trail** (`trail.js`): stored as one distance from the lake centre per degree. Dynamic programming picks a gentle route close to the water, then the ground is levelled along it.
-- **Trees** (`forest.js`): three levels: full geometry up to 21 m, simplified up to 135 m, then impostor cards.
+- **Trees** (`forest.js`): four levels: full geometry up to 21 m, the same shape with fewer but larger twigs up to 55 m, flat branch cards up to 135 m, then impostor cards. Trees under 5 m switch at about half those distances.
+- **Wind sound** (`ambience.js`): follows random gusts and drops when trees surround the player.
 - **Small details** (`stream.js`, `shore.js`): grass, twigs, pebbles and shrubs live in 16 m cells. Only cells near the player are generated, at most one per frame. The same cell always produces the same content.
 
 ## Design decisions

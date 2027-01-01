@@ -117,16 +117,18 @@ export class Forest {
     ];
     // Geometri sedang dipakai dua kali: dengan bayangan (dekat) dan tanpa bayangan.
     this.lods.push(this.lods[1], this.lods[1]);
-    const caps = [300, 1600, 5000, 300];
+    // Indeks 4 = `clear`: bentuk sama dengan pohon dekat, rantingnya lebih sedikit tetapi lebih besar.
+    this.lods.push(VARIANTS.map((v) => buildTree({ ...v, segs: 1, twigs: 5, twigSize: 1.45, trunkSides: 8 })));
+    const caps = [300, 1600, 5000, 600, 400], detailed = (i) => i === 0 || i === 4;
     // Indeks 3 = wakil sederhana pohon dekat, hanya untuk bayangan dan pantulan.
     this.meshes = this.lods.map((l, i) => l.map((g, v) => {
       const kind = VARIANTS[v].pine ? 1 : 0;
-      const a = instanced(g.leaves, (i ? this.leaf : this.leafNear)[kind], caps[i]), b = instanced(g.trunk, this.bark, caps[i]);
+      const a = instanced(g.leaves, (detailed(i) ? this.leafNear : this.leaf)[kind], caps[i]), b = instanced(g.trunk, this.bark, caps[i]);
       // Batang dan daun memakai daftar instance yang sama.
       b.geometry.setAttribute('iA', a.geometry.attributes.iA); b.geometry.setAttribute('iB', a.geometry.attributes.iB);
-      for (const m of [a, b]) { m.castShadow = i === 1 || i === 3; if (i === 3) m.layers.set(LAYER.proxy); m.receiveShadow = i < 2; if (i === 0) m.layers.set(LAYER.main); this.group.add(m); }
+      for (const m of [a, b]) { m.castShadow = i === 1 || i === 3; if (i === 3) m.layers.set(LAYER.proxy); m.receiveShadow = i < 2 || i === 4; if (detailed(i)) m.layers.set(LAYER.main); this.group.add(m); }
       const fill = a.userData.fill; let pre = null;
-      if (i === 0) { pre = new THREE.Mesh(a.geometry, this.leafDepth[kind]); pre.frustumCulled = false; pre.layers.set(LAYER.main); this.group.add(pre); }
+      if (detailed(i)) { pre = new THREE.Mesh(a.geometry, this.leafDepth[kind]); pre.frustumCulled = false; pre.layers.set(LAYER.main); this.group.add(pre); }
       const sync = () => { if (pre) pre.visible = a.visible; };
       return { order: (n) => { a.renderOrder = b.renderOrder = n; if (pre) { pre.renderOrder = n - 1; a.renderOrder = n + 0.5; } }, show: (v) => { b.visible = v && a.geometry.instanceCount > 0; a.visible = b.visible && a.geometry.index.count > 0; sync(); }, fill: (list) => { fill(list); b.geometry.instanceCount = a.geometry.instanceCount; b.visible = a.geometry.instanceCount > 0; sync(); } };
     }));
@@ -265,18 +267,18 @@ export class Forest {
   update(p, force) {
     if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < CONFIG.lod.moveStep) return;
     this.last = { x: p.x, z: p.z };
-    const b = [0, 1, 2].map(() => VARIANTS.map(() => [])), imp = [], R = CONFIG.lod;
+    const b = [0, 1, 2, 3].map(() => VARIANTS.map(() => [])), imp = [], R = CONFIG.lod;
     for (const o of this.near) {
       const d = Math.hypot(o.x - p.x, o.z - p.z);
       const k = o.B[0] < 5 ? 1.9 : 1; // pohon kecil turun LOD lebih cepat
-      if (d * k < R.full) b[0][o.v].push(o); else if (d * k < R.shadow) b[1][o.v].push(o); else if (d * k < R.mid) b[2][o.v].push(o); else imp.push(o);
+      if (d * k < R.full) b[0][o.v].push(o); else if (d * k < R.clear) b[3][o.v].push(o); else if (d * k < R.shadow) b[1][o.v].push(o); else if (d * k < R.mid) b[2][o.v].push(o); else imp.push(o);
     }
     // Urut dari dekat ke jauh: piksel tertutup dibuang lebih awal.
     for (const l of b) for (const q of l) { for (const o of q) o.d = (o.x - p.x) ** 2 + (o.z - p.z) ** 2; q.sort((m, n) => m.d - n.d); }
-    b.push(b[0]);
+    const clear = b.pop(); b.push(b[0].map((l, v) => l.concat(clear[v])), clear);
     this.meshes.forEach((l, i) => l.forEach((m, v) => m.fill(b[i][v])));
     this.nearImp.userData.fill(imp);
-    this.stats = { full: b[0].flat().length, mid: b[1].flat().length + b[2].flat().length, impostorNear: imp.length, total: this.count };
+    this.stats = { full: b[0].flat().length, clear: clear.flat().length, mid: b[1].flat().length + b[2].flat().length, impostorNear: imp.length, total: this.count };
   }
 
   /** Singkirkan pohon di area yang harus lapang (titik pandang awal). */

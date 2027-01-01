@@ -7,6 +7,6 @@ export const CONFIG = {
   fov: 58,
   eye: 1.7,
   shadow: { size: 4096, half: 62 },
-  lod: { full: 21, shadow: 78, mid: 135, moveStep: 4 },
+  lod: { full: 21, clear: 55, shadow: 78, mid: 135, moveStep: 4 },
   reflectionScale: 0.5,
 };

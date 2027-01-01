@@ -1,9 +1,12 @@
 import { noise2 } from '../core/random.js';
 import { assetURL } from '../core/preload.js';
 
+// Jumlah pohon (dibobot jarak) saat angin mulai tertahan, dan saat paling tertahan.
+const SHELTER = [5, 26];
+
 /** Suasana: danau + hutan + angin (rekaman lapangan), burung sebagai sumber 3D di pohon, langkah kaki sintetis. */
 export class Ambience {
-  constructor(forest) { this.forest = forest; this.beds = {}; this.birds = []; this.next = 12; this.t = 0; this.volume = Number(localStorage.getItem('volume') ?? 0.5); }
+  constructor(forest) { this.forest = forest; this.beds = {}; this.birds = []; this.next = 12; this.t = 0; this.look = 0; this.shelter = 0; this.volume = Number(localStorage.getItem('volume') ?? 0.5); }
 
   /** Dekode semua rekaman di layar muat; konteks offline tidak butuh klik pengguna. */
   async load(onEach) {
@@ -63,13 +66,21 @@ export class Ambience {
     s.connect(f).connect(g).connect(this.master); s.start();
   }
 
+  /** 0 = tempat lapang, 1 = dikelilingi pohon rapat. Batang dan tajuk menahan angin di dekat telinga. */
+  _shelter(p) {
+    let n = 0;
+    for (const t of this.forest.near) { const dx = t.x - p.x, dz = t.z - p.z; if (Math.abs(dx) > 30 || Math.abs(dz) > 30 || t.B[0] < 5) continue; n += Math.max(0, 1 - Math.hypot(dx, dz) / 30); }
+    return Math.min(1, Math.max(0, (n - SHELTER[0]) / (SHELTER[1] - SHELTER[0])));
+  }
+
   update(dt, cam, hf) {
     this.t += dt;
     // Satu embusan angin menggerakkan pohon sekaligus suaranya.
     const gust = Math.max(0.12, 0.55 + noise2(this.t * 0.11, 3.1) * 1.5); this.forest.wind.value += (0.35 + gust * 1.2 - this.forest.wind.value) * Math.min(1, dt);
     if (!this.ctx || this.ctx.state !== 'running') return;
     const c = this.ctx, p = cam.position, lake = Math.exp(-Math.max(0, hf.height(p.x, p.z)) / 3.5), set = (k, v) => this.beds[k]?.gain.setTargetAtTime(v, c.currentTime, 1.2);
-    set('danau', 0.35 + 0.5 * lake); set('hutan', 0.55 - 0.35 * lake); set('angin', 0.1 + gust * 0.42);
+    if ((this.look -= dt) < 0) { this.look = 0.5; this.shelter = this._shelter(p); }
+    set('danau', 0.35 + 0.5 * lake); set('hutan', 0.55 - 0.35 * lake); set('angin', (0.1 + gust * 0.42) * (1 - 0.72 * this.shelter));
     const f = cam.getWorldDirection(this._f ??= p.clone()), l = c.listener;
     if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; }
     if ((this.next -= dt) < 0 && this.birds.length) {

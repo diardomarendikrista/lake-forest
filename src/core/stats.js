@@ -44,7 +44,7 @@ export class StatsPanel {
       ['Program', num(m.programs)],
       ['Memori GPU', MB(m.total)],
       ['Resolusi', `${d.width} x ${d.height}  (skala ${this.resolution.scale.toFixed(2)})`],
-      ['Pohon', `dekat ${num(s.full)}, sedang ${num(s.mid)}, impostor ${num(s.impostorNear)} dari ${num(s.total)}`],
+      ['Pohon', `dekat ${num(s.full)} + ${num(s.clear)}, sedang ${num(s.mid)}, impostor ${num(s.impostorNear)} dari ${num(s.total)}`],
       ['Posisi', `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  arah ${((-deg(e.y) % 360 + 360) % 360).toFixed(0)}°, tunduk ${deg(e.x).toFixed(0)}°`],
     ];
     this.el.textContent = rows.map(([k, v]) => k.padEnd(12) + v).join('\n');
