@@ -10,7 +10,8 @@ import { createEnvironment } from './materials/environment.js';
 import { Heightfield } from './world/heightfield.js';
 import { createTerrain } from './world/terrain.js';
 import { createWater } from './world/water.js';
-import { createShore } from './world/shore.js';
+import { createShore, SEATS } from './world/shore.js';
+import { LAKE, Trail } from './world/trail.js';
 import { scanFloating } from './world/seat.js';
 import { Forest, LAYER } from './world/forest.js';
 import { Player } from './player/controls.js';
@@ -46,6 +47,7 @@ const hf = await Heightfield.load(), meta = hf.meta, view = { x: meta.view[0], z
 // Mulai tepat di garis air: maju dari titik awal sampai menyentuh danau, lalu mundur sedikit.
 { const a = THREE.MathUtils.degToRad(view.az); let t = -15; while (hf.height(view.x + Math.sin(a) * t, view.z - Math.cos(a) * t) > 0.06 && t < 60) t += 0.25; t -= 0.8; view.x += Math.sin(a) * t; view.z -= Math.cos(a) * t; }
 
+const trail = new Trail(hf);
 const [lightFar, sky, skyEnv, skyInfo] = await Promise.all([loadTexture('terrain/light_far.webp', { srgb: false, repeat: false, flipY: false }), loadHDR('sky/sky_top.hdr'), loadHDR('sky/sky_1k.hdr'), loadJSON('sky/sky.json')]);
 const env = createEnvironment({ lightFar, farHalf: hf.far.half, sunDir: meta.sun });
 scene.fogNode = env.atmosphere;
@@ -67,11 +69,13 @@ sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0004; sun.shadow.radius = 2;
 sun.shadow.camera.layers.enable(LAYER.proxy); camera.layers.enable(LAYER.main);
 scene.add(sun, sun.target);
 
-const terrain = await createTerrain(hf, env, view, (f) => loading.set(0.62 + f * 0.1, 'Membentuk pegunungan'));
+const terrain = await createTerrain(hf, env, view, trail, (f) => loading.set(0.62 + f * 0.1, 'Membentuk pegunungan'));
 await loading.set(0.72, 'Menumbuhkan hutan');
 const forest = await Forest.create(renderer, hf, env);
+// Jalan setapak bebas pohon, dan di depan tiap tempat duduk pandangan ke danau terbuka.
+forest.clear((x, z, o) => { const d = trail.distance(x, z); if (Math.abs(d) < 1.3 + o.B[0] * 0.02) return true; return d < 1 && d > -40 && SEATS.some((g) => Math.abs(((Math.atan2(z - LAKE.z, x - LAKE.x) * 180 / Math.PI - g + 540) % 360) - 180) < 6.5); });
 await loading.set(0.78, 'Menata tepi danau');
-const shore = await createShore(hf, env, view, forest);
+const shore = await createShore(hf, env, view, forest, trail);
 { const a = THREE.MathUtils.degToRad(view.az), fx = Math.sin(a), fz = -Math.cos(a); forest.clear((x, z) => { const dx = x - view.x, dz = z - view.z, f = dx * fx + dz * fz, r = Math.abs(dx * -fz + dz * fx); return Math.hypot(dx, dz) < 4.5 || (f > -2 && f < 45 && r < 4 + f * 0.6) || hf.height(x, z) < 0.25; }); }
 const reflection = new PlanarReflection(CONFIG.reflectionScale), water = createWater(env, reflection, forest.wind);
 scene.add(terrain, forest.group, shore, water);
@@ -85,7 +89,8 @@ reflection.hidden.push(water);
 for (let x = -205; x <= 165; x += 8) for (let z = -205; z <= 165; z += 8) if (hf.height(x, z) < 0.1) reflection.cells.push([x, z]);
 
 const player = new Player(camera, renderer.domElement, hf, shore.userData.colliders, forest);
-player.place(view.x, view.z, view.az, 0.02); forest.update(camera.position, true);
+const settle = () => { forest.update(camera.position, true); shore.userData.settle(camera.position); terrain.userData.settle(camera.position); };
+player.place(view.x, view.z, view.az, 0.02); settle();
 const eye = new EyeAdaptation(renderer, CONFIG.exposure, forest);
 const ambience = new Ambience(forest);
 { let n = 0; await ambience.load(() => loading.set(0.8 + Math.min(0.05, ++n * 0.005), 'Menyiapkan suara')); }
@@ -94,22 +99,22 @@ const post = createPost(renderer, scene, camera, { ao: qa.get('ao') !== '0', taa
 
 const snap = (2 * CONFIG.shadow.half) / CONFIG.shadow.size * 8, L = new THREE.Vector3();
 function frame() {
-  sun.shadow.needsUpdate = tick++ % 2 === 0; // matahari diam: bayangan cukup diperbarui selang satu frame
+  sun.shadow.needsUpdate = tick++ % 2 === 0 || filming; // matahari diam: bayangan cukup diperbarui selang satu frame
   forest.update(camera.position);
   // Geser peta bayangan per langkah tetap supaya tepi bayangan tidak bergetar.
   const f = camera.getWorldDirection(L).multiplyScalar(28);
   sun.target.position.set(Math.round((camera.position.x + f.x) / snap) * snap, 2, Math.round((camera.position.z + f.z) / snap) * snap);
   sun.position.copy(sun.target.position).addScaledVector(sunV, 150); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
   // Di dalam hutan yang rapat air hanya terlihat di sela pohon: pantulan bergantian dengan peta bayangan, satu frame satu.
-  const skip = eye.goal > 1.45 && tick % 2 === 1;
+  const skip = !filming && eye.goal > 1.45 && tick % 2 === 1;
   if (!off.has('pantulan') && !skip && reflection.seen(camera)) reflection.render(renderer, scene, camera);
   post.render();
 }
-sun.shadow.autoUpdate = false; let tick = 0;
+sun.shadow.autoUpdate = false; let tick = 0, filming = false;
 const off = new Set((qa.get('off') ?? '').split(',')); // matikan bagian untuk mengukur bebannya
 const stats = new StatsPanel(renderer, { resolution, camera, forest, view }); bindVolumeKeys(ambience);
 let lastT = performance.now(); const H = (x, z) => hf.height(x, z);
-const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt = Math.min(0.05, real); lastT = t; player.update(dt); eye.update(dt, camera); ambience.update(dt, camera, hf); water.userData.update(dt, camera, H); resolution.update(dt); stats.run(frame, real); };
+const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt = Math.min(0.05, real); lastT = t; player.update(dt); shore.userData.update(camera.position); terrain.userData.update(camera.position); eye.update(dt, camera); ambience.update(dt, camera, hf); water.userData.update(dt, camera, H); resolution.update(dt); stats.run(frame, real); };
 
 // Pemanasan: gambar sungguhan ke segala arah supaya semua shader dan tekstur sudah di GPU sebelum pemain masuk.
 // Material dimunculkan satu per satu (lewat layer) supaya kompilasi shader terbagi dan bilah progres terus bergerak.
@@ -145,15 +150,23 @@ document.addEventListener('pointerlockchange', () => { document.getElementById('
 
 // Alat uji: dipakai tools/qa/shot.mjs.
 window.__qa = {
-  trees: () => forest.near.filter((t) => t.B[0] > 13).map((t) => [t.x, t.z, t.B[0], t.B[1]]), go: (x, z, az, pitch = 0.03) => { player.place(x, z, az, pitch); forest.update(camera.position, true); }, height: (x, z) => hf.height(x, z), 
+  trees: () => forest.near.filter((t) => t.B[0] > 13).map((t) => [t.x, t.z, t.B[0], t.B[1]]), go: (x, z, az, pitch = 0.03) => { player.place(x, z, az, pitch); settle(); eye.snap(camera); }, trail: (deg, side) => trail.point(deg, side), height: (x, z) => hf.height(x, z), 
   floating: () => scanFloating(shore, (x, z) => hf.height(x, z)),
+  // Kamera bebas untuk video dan uji jalan: satu panggilan = satu frame sepanjang `dt` detik.
+  film(dt, pos, look, fov = 50) {
+    if (!filming) { renderer.setAnimationLoop(null); intro.style.display = 'none'; filming = true; }
+    camera.position.set(...pos); camera.lookAt(...look); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    forest.update(camera.position); shore.userData.update(camera.position); terrain.userData.update(camera.position);
+    eye.update(dt, camera); ambience.update(dt, camera, hf); water.userData.update(dt, camera, H); frame();
+  },
+  settle(pos) { camera.position.set(...pos); settle(); }, fullSize: () => { resolution.max = resolution.scale = 1; renderer.setPixelRatio(1); }, splash: (x, z, p) => water.userData.ring(x, z, p), canvas: renderer.domElement,
   panel: () => { stats.toggle(); }, resume: () => { lastT = performance.now(); renderer.setAnimationLoop(loop); },
   audio: () => ({ beds: Object.keys(ambience.beds), birds: ambience.birds.length, state: ambience.ctx?.state, dB: ambience.meter && ambience.level() }), ring: (x, z, p) => { water.userData.ring(x, z, p); water.userData.update(1.6, camera, () => 1); }, scale: () => resolution.scale, camera,
   stats: () => ({ forest: forest.stats, shore: shore.userData.stats, view }),
   async pose(right, fwd, yawOff = 0, pitch = 0.02, up = 0) {
     intro.style.display = 'none'; const a = THREE.MathUtils.degToRad(view.az), fx = Math.sin(a), fz = -Math.cos(a);
     renderer.setAnimationLoop(null);
-    player.place(view.x - fz * right + fx * fwd, view.z + fx * right + fz * fwd, view.az + yawOff, pitch); camera.position.y += up; camera.updateMatrixWorld(); forest.update(camera.position, true); eye.snap(camera);
+    player.place(view.x - fz * right + fx * fwd, view.z + fx * right + fz * fwd, view.az + yawOff, pitch); camera.position.y += up; camera.updateMatrixWorld(); settle(); eye.snap(camera);
   },
   toggle(list) {
     off.clear(); list.forEach((k) => off.add(k));

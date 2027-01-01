@@ -132,3 +132,16 @@ Masih jelek: dataran di atas tebing polos, tanah terbuka tanpa rumput di tepi ai
 - Objek melayang: 0 dari 3.540.
 
 Masih jelek: tepi air di titik awal teduh sehingga latar depan agak gelap, rumput pendek tampak seperti bintang bila dilihat dari atas, puncak tebing terjauh masih halus. Belum dinilai manusia: suara, kehalusan adaptasi cahaya, dan pergantian pohon saat berjalan.
+
+## Putaran 32-36: hutan, keliling danau, film
+
+- Hutan: daun dekat digambar dua tahap (kedalaman dulu, warna kemudian), jadi daun yang tertutup tidak lagi dihitung warnanya. Hutan 52 menjadi 57 fps, tajuk 50 menjadi 59.
+- Rumput, ranting, kerikil, semak, dan tanah rinci kini dibuat di sekitar pemain, bukan hanya di titik awal. Jalan kaki 3,4 m/detik: frame terburuk 25,5 ms, tidak ada yang di atas 40 ms.
+- Jalan setapak memilih rute landai di dekat air, tanahnya diratakan, dan pohon di atasnya disingkirkan. Lima batang kayu menghadap danau menjadi tempat duduk.
+- Dataran abu-abu luas di arah 35 derajat: data elevasi punya tanah tepat 0,02 m, sedangkan pencarian tepi air memakai ambang 0,021, jadi dataran itu dianggap danau. Kini hanya tanah di bawah nol yang dihitung air, dan dataran rendah dinaikkan menjadi padang rumput.
+- Batu yang menelan pangkal pohon dibuang.
+- Film: 2560x1440, 60 fps, direkam frame demi frame dengan jam buatan. 3.599 selisih antar frame diperiksa, tidak ada lompatan.
+- GPU 1080p penuh keliling danau: 47 sampai 65 fps. Terberat di arah 168 (47) dan 30 (49).
+- Objek melayang di tujuh tempat: satu ujung ranting setinggi 6 cm.
+
+Masih jelek: gambar sedikit lunak saat kamera bergerak, langit putih polos saat menghadap matahari, puncak tebing jauh masih halus.

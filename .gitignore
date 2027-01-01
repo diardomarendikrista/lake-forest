@@ -8,3 +8,5 @@ docs/reviews/
 # Proyek ini memakai pnpm
 package-lock.json
 __pycache__/
+# Hasil rekaman tools/film
+film/

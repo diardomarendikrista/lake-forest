@@ -4,35 +4,44 @@ import { loadTexture } from '../core/assets.js';
 import { triplanarNormal, luma } from '../materials/environment.js';
 import { granite } from '../materials/granite.js';
 
-/** Petak grid dengan "rok" di tepi supaya sambungan antar-LOD tidak bolong. */
-function gridChunk(height, x0, z0, size, step, eps, skip) {
+const indexCache = new Map();
+
+/** Petak grid dengan "rok" di tepi supaya sambungan antar-LOD tidak bolong. Generator: berhenti sebentar tiap beberapa baris agar bisa dicicil. */
+function* gridSteps(height, x0, z0, size, step, eps, skip) {
   const n = Math.round(size / step), m = n + 3;
   const pos = new Float32Array(m * m * 3), nor = new Float32Array(m * m * 3);
   let k = 0;
-  for (let j = -1; j <= n + 1; j++) for (let i = -1; i <= n + 1; i++) {
-    const ci = Math.min(n, Math.max(0, i)), cj = Math.min(n, Math.max(0, j)), x = x0 + ci * step, z = z0 + cj * step;
-    const edge = ci !== i || cj !== j;
-    pos[k] = x; pos[k + 1] = height(x, z) - (edge ? step * 1.5 : 0); pos[k + 2] = z;
-    const dx = height(x - eps, z) - height(x + eps, z), dz = height(x, z - eps) - height(x, z + eps), l = Math.hypot(dx, 2 * eps, dz);
-    nor[k] = dx / l; nor[k + 1] = (2 * eps) / l; nor[k + 2] = dz / l;
-    k += 3;
+  for (let j = -1; j <= n + 1; j++) {
+    for (let i = -1; i <= n + 1; i++) {
+      const ci = Math.min(n, Math.max(0, i)), cj = Math.min(n, Math.max(0, j)), x = x0 + ci * step, z = z0 + cj * step;
+      const edge = ci !== i || cj !== j;
+      pos[k] = x; pos[k + 1] = height(x, z) - (edge ? step * 1.5 : 0); pos[k + 2] = z;
+      const dx = height(x - eps, z) - height(x + eps, z), dz = height(x, z - eps) - height(x, z + eps), l = Math.hypot(dx, 2 * eps, dz);
+      nor[k] = dx / l; nor[k + 1] = (2 * eps) / l; nor[k + 2] = dz / l;
+      k += 3;
+    }
+    if (j % 20 === 19) yield null;
   }
-  const idx = [];
-  for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) {
-    if (skip && skip(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step)) continue;
-    const a = j * m + i; idx.push(a, a + m, a + 1, a + 1, a + m, a + m + 1);
+  let index = skip ? null : indexCache.get(m);
+  if (!index) {
+    const idx = [];
+    for (let j = 0; j < m - 1; j++) for (let i = 0; i < m - 1; i++) {
+      if (skip && skip(x0 + (i - 0.5) * step, z0 + (j - 0.5) * step)) continue;
+      const a = j * m + i; idx.push(a, a + m, a + 1, a + 1, a + m, a + m + 1);
+    }
+    if (!idx.length) return null;
+    index = new THREE.BufferAttribute(new Uint32Array(idx), 1); if (!skip) indexCache.set(m, index);
   }
-  if (!idx.length) return null;
-  for (let i = 0; i < pos.length; i++) if (Number.isNaN(pos[i])) throw new Error('NaN terrain ' + [x0, z0, size, step, i, pos[i - 1], pos[i - 2], height(pos[i - 1], pos[i + 1])].join());
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+  g.setIndex(index);
   g.computeBoundingSphere();
   return g;
 }
+const gridChunk = (...a) => { const it = gridSteps(...a); let r; do r = it.next(); while (!r.done); return r.value; };
 
-export async function createTerrain(hf, env, view, onProgress) {
+export async function createTerrain(hf, env, view, trail, onProgress) {
   const t = (id, k, o) => loadTexture(`textures/${id}_${k}.webp`, { srgb: k === 'diff', ...o });
   const [albedoNear, albedo, rockD, rockN, litterD, litterN, grassD, gravelD, gravelN, pebbleD] = await Promise.all([
     loadTexture('terrain/albedo_near.webp', { repeat: false, flipY: false }), loadTexture('terrain/albedo_far.webp', { repeat: false, flipY: false }), t('marble_cliff_05', 'diff'), t('marble_cliff_05', 'nor'),
@@ -78,6 +87,9 @@ export async function createTerrain(hf, env, view, onProgress) {
     const bed = mix(silt, pebble, smoothstep(-1.5, -0.35, y.add(n1.mul(1.3))));
     const wet = smoothstep(0.16, 0.0, P.y.add(n3.mul(0.03)));
     const col = mix(bed, shore, smoothstep(-0.12, 0.06, y));
+    // Jalan setapak: tanah padat abu cokelat, tepinya tidak rata.
+    const walk = smoothstep(0.95, 0.45, trail.node(P.xz).abs().add(n3.mul(0.28)).add(n2.mul(0.2))).mul(smoothstep(0.25, 0.4, P.y));
+    const dirt = mix(vec3(luma(gravel)), gravel, 0.4).mul(vec3(1.25, 1.08, 0.88)).add(vec3(0.018, 0.013, 0.008));
     const macro = n1.mul(0.35).add(n2.mul(0.3)).add(n3.mul(0.16)).add(1);
     // Makin jauh, warna mengikuti foto udara asli supaya menyatu dengan peta jauh.
     const aerial = texture(albedoNear, P.xz.add(384).div(768)).rgb, away = smoothstep(35, 110, positionWorld.sub(cameraPosition).length()).mul(smoothstep(0.02, 0.2, P.y)).mul(0.9);
@@ -86,7 +98,7 @@ export async function createTerrain(hf, env, view, onProgress) {
     const cliff = max(smoothstep(0.84, 0.7, N.y), smoothstep(0.13, 0.26, luma(aerial)).mul(smoothstep(0.93, 0.86, N.y))).mul(smoothstep(0.3, 1.2, P.y)).toVar();
     const g = granite(rockD, rockN, P, N, cliff);
     const turf = mix(vec3(0.075, 0.07, 0.03), vec3(0.06, 0.075, 0.025), smoothstep(-0.2, 0.3, n2)).mul(luma(col).div(0.055).clamp(0.5, 1.6));
-    nearMat.colorNode = mix(ground, mix(g.color, turf, g.ledge.mul(0.85)), cliff).mul(macro).mul(wet.mul(-0.45).add(1));
+    nearMat.colorNode = mix(mix(ground, mix(g.color, turf, g.ledge.mul(0.85)), cliff), dirt, walk.mul(0.9)).mul(macro).mul(wet.mul(-0.45).add(1));
     nearMat.specularIntensityNode = wet.mul(0.85).add(0.12).mul(smoothstep(-0.03, 0.01, P.y));
     nearMat.roughnessNode = mix(float(0.95), float(0.42), wet);
     const ng = triplanarNormal(gravelN, P.div(1.7), N, 0.9), nl = triplanarNormal(litterN, P.div(2.6), N, 1.0);
@@ -94,16 +106,25 @@ export async function createTerrain(hf, env, view, onProgress) {
     nearMat.aoNode = max(env.farLight().g, 0.55).mul(smoothstep(0.2, 2.2, P.y).mul(-0.12).add(1));
   }
 
-  const nh = hf.near.half, H = (x, z) => hf.height(x, z), S = 64;
+  // Petak dekat punya dua ketelitian: 0,5 m di sekitar pemain, 1-2 m di tempat lain. Versi halus dibuat saat pemain mendekat.
+  const nh = hf.near.half, H = (x, z) => hf.height(x, z), S = 64, NEAR = 85, chunks = [];
+  const put = (g) => { const mesh = new THREE.Mesh(g, nearMat); mesh.receiveShadow = true; group.add(mesh); return mesh; };
   for (let z = -nh; z < nh; z += S) { await onProgress((z + nh) / (2 * nh) * 0.5); for (let x = -nh; x < nh; x += S) {
-    const d = Math.hypot(x + S / 2 - view.x, z + S / 2 - view.z);
-    const dl = Math.hypot(x + S / 2 + 21, z + S / 2 + 19);
-    const step = d < 85 ? 0.5 : dl < 190 ? 1 : 2;
-    const mesh = new THREE.Mesh(gridChunk(H, x, z, S, step, Math.max(0.5, step * 0.75)), nearMat);
-    mesh.receiveShadow = true;
-    mesh.castShadow = d < 85;
-    group.add(mesh);
+    const step = Math.hypot(x + S / 2 + 21, z + S / 2 + 19) < 190 ? 1 : 2;
+    chunks.push({ x, z, lo: put(gridChunk(H, x, z, S, step, Math.max(0.5, step * 0.75))), hi: null });
   } }
+  let job = null;
+  const near = (c, p) => Math.hypot(c.x + S / 2 - p.x, c.z + S / 2 - p.z);
+  const show = (p) => chunks.forEach((c) => { const fine = !!c.hi && near(c, p) < NEAR + 12; if (c.hi) c.hi.visible = fine; c.lo.visible = !fine; c.lo.castShadow = near(c, p) < NEAR; });
+  const finish = (c, g) => { c.hi = put(g); c.hi.castShadow = true; c.hi.renderOrder = c.lo.renderOrder; };
+  /** Tiap frame: cicil pembuatan satu petak halus bila ada yang dibutuhkan. */
+  group.userData.update = (p) => {
+    if (!job) { const c = chunks.filter((q) => !q.hi && near(q, p) < NEAR).sort((a, b) => near(a, p) - near(b, p))[0]; if (c) job = { c, it: gridSteps(H, c.x, c.z, S, 0.5, 0.5) }; }
+    else { const q = job.it.next(); if (q.done) { finish(job.c, q.value); job = null; } }
+    show(p);
+  };
+  group.userData.settle = (p) => { job = null; for (const c of chunks) if (!c.hi && near(c, p) < NEAR) finish(c, gridChunk(H, c.x, c.z, S, 0.5, 0.5)); show(p); };
+  group.userData.settle(view);
   const cell = (2 * hf.far.half) / hf.far.size, C = cell * 128, F = (x, z) => hf.height(x, z);
   for (let j = 0; j < 16; j++) { await onProgress(0.5 + j / 32); for (let i = 0; i < 16; i++) {
     const x = -hf.far.half + i * C, z = -hf.far.half + j * C, d = Math.hypot(x + C / 2 - view.x, z + C / 2 - view.z);

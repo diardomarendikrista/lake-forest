@@ -24,6 +24,7 @@ Buka http://localhost:3010. Butuh Chrome atau Edge terbaru dengan WebGPU. WASD b
 | `assets.json` | Daftar aset di R2: nama, ukuran, md5 |
 | `assets-src/` | Bahan mentah, tidak masuk git, bisa diunduh ulang |
 | `tools/data/` | Unduh dan olah aset |
+| `tools/film/` | Merekam film sinematik ke `film/` (butuh ffmpeg): `node tools/film/film.mjs`, `--coba` untuk foto komposisi |
 | `tools/qa/` | Screenshot, waktu GPU, uji jalan |
 | `docs/` | `PLAN.md`, `REVIEW.md`, `ASSETS.md`. Screenshot tiap putaran hanya lokal |
 
@@ -60,6 +61,7 @@ node tools/qa/shot.mjs 08 utama,kiri,kanan,hutan,belakang,bawah,zoom
 node tools/qa/floating.mjs   # pindai kayu dan batu yang melayang
 node tools/qa/trunk.mjs      # lari ke batang pohon, kamera tidak boleh menembus
 node tools/qa/play.mjs 08
+node tools/qa/walk.mjs 330 352  # jalan di jalan setapak, catat frame yang tersendat
 node tools/qa/cost.mjs hutan
 ```
 

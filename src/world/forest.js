@@ -91,6 +91,11 @@ export class Forest {
     near.colorNode = vec4(tn.rgb.mul(tint).mul(shade.mul(0.6).add(0.4)).mul(1.35), tn.a);
     near.emissiveNode = glow(tn.rgb);
 
+    // Kedalaman daun dekat digambar lebih dulu dengan bahan kosong, lalu warnanya hanya dihitung untuk daun terdepan.
+    const pre = (this.leafDepth ??= [])[kind] = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, alphaTest: 0.42, colorWrite: false });
+    pre.positionNode = near.positionNode; pre.maskNode = clearOfFace; pre.colorNode = vec4(0, 0, 0, tn.a); pre.fog = false;
+    near.alphaTest = 0; near.colorNode = vec4(near.colorNode.rgb, 1); near.maskNode = null; near.depthFunc = THREE.EqualDepth; near.depthWrite = false;
+
     if (this.bark) return;
     const bark = this.bark = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.95 });
     bark.specularIntensityNode = float(0.2); // Hanya dahan yang boleh disembunyikan; batang utama (dekat sumbu pohon) selalu utuh.
@@ -120,8 +125,10 @@ export class Forest {
       // Batang dan daun memakai daftar instance yang sama.
       b.geometry.setAttribute('iA', a.geometry.attributes.iA); b.geometry.setAttribute('iB', a.geometry.attributes.iB);
       for (const m of [a, b]) { m.castShadow = i === 1 || i === 3; if (i === 3) m.layers.set(LAYER.proxy); m.receiveShadow = i < 2; if (i === 0) m.layers.set(LAYER.main); this.group.add(m); }
-      const fill = a.userData.fill;
-      return { order: (n) => { a.renderOrder = b.renderOrder = n; }, show: (v) => { b.visible = v && a.geometry.instanceCount > 0; a.visible = b.visible && a.geometry.index.count > 0; }, fill: (list) => { fill(list); b.geometry.instanceCount = a.geometry.instanceCount; b.visible = a.geometry.instanceCount > 0; } };
+      const fill = a.userData.fill; let pre = null;
+      if (i === 0) { pre = new THREE.Mesh(a.geometry, this.leafDepth[kind]); pre.frustumCulled = false; pre.layers.set(LAYER.main); this.group.add(pre); }
+      const sync = () => { if (pre) pre.visible = a.visible; };
+      return { order: (n) => { a.renderOrder = b.renderOrder = n; if (pre) { pre.renderOrder = n - 1; a.renderOrder = n + 0.5; } }, show: (v) => { b.visible = v && a.geometry.instanceCount > 0; a.visible = b.visible && a.geometry.index.count > 0; sync(); }, fill: (list) => { fill(list); b.geometry.instanceCount = a.geometry.instanceCount; b.visible = a.geometry.instanceCount > 0; sync(); } };
     }));
   }
 
