@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { positionWorld, cameraPosition, texture, screenUV, vec2, vec3, vec4, time, normalize, max, dot, smoothstep, mx_noise_float, pow } from 'three/tsl';
+import { positionWorld, cameraPosition, texture, screenUV, vec2, vec3, vec4, time, uniform, exp, sin, normalize, max, dot, smoothstep, mx_noise_float, pow } from 'three/tsl';
 import { rng } from '../core/random.js';
 
 /** Normal map riak yang bisa diulang, dari jumlah gelombang acak. */
@@ -16,24 +16,48 @@ function rippleTexture() {
   return t;
 }
 
-/** Permukaan: pantulan + Fresnel. Warna air dan dasar danau dihitung di fogNode (environment.js). */
-export function createWater(env, reflection) {
-  const map = rippleTexture();
+/**
+ * Permukaan: pantulan + Fresnel. Warna air dan dasar danau dihitung di fogNode (environment.js).
+ * Riak = tiga lapis gelombang kecil yang bergerak, dikuatkan di petak yang tertiup angin,
+ * ditambah lingkaran riak (`ring`) dari ikan, serangga, dan kaki pemain.
+ */
+export function createWater(env, reflection, wind) {
+  const map = rippleTexture(), RINGS = 6;
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const rings = Array.from({ length: RINGS }, () => uniform(new THREE.Vector4(0, 0, -100, 0))), clock = uniform(0);
   const P = positionWorld.xz, s = (sc, vx, vy) => texture(map, P.div(sc).add(vec2(vx, vy).mul(time))).xy.mul(2).sub(1);
-  const gust = smoothstep(-0.25, 0.5, mx_noise_float(vec3(P.mul(0.022), time.mul(0.03))));
-  const slope = s(6.3, 0.006, 0.004).mul(0.5).add(s(2.1, -0.011, 0.013).mul(0.35)).add(s(17, 0.002, -0.003).mul(0.6)).mul(gust.mul(0.03).add(0.006));
   const V = cameraPosition.sub(positionWorld), dist = V.length(), vd = V.div(dist);
+  // Petak angin merambat di permukaan; di luarnya air tetap berayun pelan.
+  const gust = smoothstep(-0.3, 0.45, mx_noise_float(vec3(P.x.mul(0.02).sub(time.mul(0.022)), P.y.mul(0.034).sub(time.mul(0.012)), time.mul(0.02)))).mul(wind.mul(0.45).add(0.4)).clamp(0, 1);
+  const calm = s(17, 0.006, -0.008).mul(0.7).add(s(6.3, 0.016, 0.011).mul(0.5)), chop = s(2.1, -0.045, 0.05).mul(0.55).add(s(0.9, 0.09, 0.07).mul(0.35));
+  let slope = calm.mul(gust.mul(0.03).add(0.014)).add(chop.mul(gust.mul(0.05).add(0.006)));
+  for (const r of rings) {
+    const d = P.sub(r.xy), l = d.length().max(0.001), age = clock.sub(r.z).max(0), front = age.mul(0.55), w = l.sub(front);
+    // Gelombang hanya ada di belakang dan di sekitar muka riak, melemah menurut umur dan jarak.
+    slope = slope.add(d.div(l).mul(sin(w.mul(21))).mul(exp(w.mul(w).mul(-7))).mul(exp(age.mul(-0.55))).mul(r.w));
+  }
   const N = normalize(vec3(slope.x, 1, slope.y));
   const facing = max(dot(N, vd), 0);
   const F = pow(facing.oneMinus(), 5).mul(0.98).add(0.02);
-  const uvR = vec2(screenUV.x, screenUV.y.oneMinus()).add(vec2(slope.x, slope.y.abs().negate()).mul(vec2(0.55, 1.5)));
-  const refl = texture(reflection.target.texture, uvR).level(gust.mul(1.1)).rgb;
+  // Pantulan meregang tegak, seperti air sungguhan dilihat mendatar.
+  const uvR = vec2(screenUV.x, screenUV.y.oneMinus()).add(vec2(slope.x.mul(0.5), slope.y.mul(1.1)).mul(smoothstep(0.3, 6, dist).mul(0.75).add(0.25)));
+  const refl = texture(reflection.target.texture, uvR.clamp(0.002, 0.998)).level(gust.mul(1.3)).rgb;
   const H = normalize(vd.add(env.sunD));
   const spec = pow(max(dot(N, H), 0), 900).mul(30).mul(env.farLight().r);
   m.colorNode = vec4(refl.add(env.sunCol.mul(spec)), F.add(spec).clamp(0, 1));
   m.fog = false;
   const g = new THREE.CircleGeometry(185, 96); g.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(g, m); mesh.position.set(-21, 0, -19); mesh.renderOrder = 5;
+
+  let slot = 0, next = 3;
+  const ring = (x, z, power) => { rings[slot++ % RINGS].value.set(x, z, clock.value, power); };
+  /** Sesekali ikan atau serangga menyentuh permukaan di depan pemain. */
+  const update = (dt, camera, height) => {
+    clock.value += dt; if ((next -= dt) > 0) return;
+    next = 2.5 + Math.random() * 6;
+    const f = camera.getWorldDirection(new THREE.Vector3()), a = Math.atan2(f.z, f.x) + (Math.random() - 0.5) * 1.3, d = 5 + Math.random() * 22, x = camera.position.x + Math.cos(a) * d, z = camera.position.z + Math.sin(a) * d;
+    if (height(x, z) < -0.25) ring(x, z, 0.1 + Math.random() * 0.14);
+  };
+  mesh.userData = { ring, update };
   return mesh;
 }

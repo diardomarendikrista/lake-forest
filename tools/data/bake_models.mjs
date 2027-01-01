@@ -7,7 +7,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 await MeshoptSimplifier.ready;
 const MODELS = { namaqualand_boulder_04: 9000, namaqualand_boulder_05: 9000, rock_moss_set_02: 18000, dead_tree_trunk_02: 9000, shrub_04: 6000, fern_02: 1e9,
-  pine_roots: 3000, dry_branches_medium_01: 1500, tree_stump_01: 3500, single_root: 1200 };
+  dry_branches_medium_01: 1500, tree_stump_01: 3500, single_root: 1200 };
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const count = (d) => d.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
 await Promise.all(Object.entries(MODELS).map(async ([id, target]) => {
@@ -24,4 +24,4 @@ await Promise.all(Object.entries(MODELS).map(async ([id, target]) => {
 }));
 // Tekstur permukaan. Hanya yang dipakai: semua isi public/assets ikut diunduh di awal.
 for (const [id, size, kinds] of [['marble_cliff_05', 2048, 'diff nor'], ['forrest_ground_01', 1024, 'diff'], ['forrest_ground_03', 2048, 'diff nor'], ['river_small_rocks', 1024, 'diff nor'], ['ganges_river_pebbles', 1024, 'diff'], ['pine_bark', 1024, 'diff nor']])
-  await Promise.all(kinds.split(' ').map((k) => sharp(`assets-src/textures/${id}/${k}.jpg`).resize(size, size).webp({ quality: 88 }).toFile(`public/assets/textures/${id}_${k}.webp`)));
+  await Promise.all(kinds.split(' ').map((k) => sharp(`assets-src/textures/${id}/${k}.jpg`).resize(size, size).webp({ quality: 80, effort: 6 }).toFile(`public/assets/textures/${id}_${k}.webp`)));

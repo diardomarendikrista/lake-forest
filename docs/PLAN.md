@@ -30,19 +30,19 @@ Fase 0, 1, 2, 3, 5 selesai untuk satu sudut. Fase 4 (latar depan) dan 6 (suara) 
 
 ## Urutan kerja berikutnya
 
-Berhenti setelah nomor 8 untuk dinilai pemilik proyek.
+Berhenti setelah nomor 9 untuk dinilai pemilik proyek.
 
 | # | Pekerjaan | Selesai bila | Status |
 |---|---|---|---|
 | 1 | Panel statistik (`F2`): FPS, ms CPU/GPU, draw call, segitiga, geometri, tekstur, skala, posisi | Angka tampil dan cocok dengan alat uji | Selesai |
-| 2 | Suara: buang suara mirip bebek, volume burung wajar, pengatur volume | Pemilik proyek mendengar dan setuju | Menunggu didengar |
+| 2 | Suara: buang suara mirip bebek, volume burung wajar, pengatur volume | Pemilik proyek mendengar dan setuju | Dikeraskan sekitar 18 dB, menunggu didengar |
 | 3 | Objek melayang: pindai kayu dan batu, miringkan mengikuti tanah, benamkan sebagian | Pemindaian menemukan 0 objek melayang | Selesai (0 dari 3.304) |
 | 4 | Impostor dan variasi pohon: kedalaman dan bayangan tajuk, peralihan arah halus, 8-10 bentuk, minimal 1 jenis tambahan | Pengulangan tidak mencolok dari tepi danau | Menunggu dinilai |
 | 5 | Lereng pucat di seberang | Terbaca sebagai granit | Menunggu dinilai |
 | 6 | Kayu dan batu dalam air kebiruan | Menyatu dengan dasar danau | Menunggu dinilai |
 | 7 | Pohon dekat: bagian dalam tajuk hitam | Cabang dalam terlihat | Menunggu dinilai |
 | 8 | Tanah dan semak tepi danau: jarum gugur, akar, kerikil, semak seberang | Tidak datar, tepi seberang tidak gundul | Menunggu dinilai |
-| 9 | Optimasi: GPU di hutan, unduhan 78 MB | Hutan 60 fps di 1080p, unduhan di bawah 40 MB (target, belum terbukti) | Belum. Hutan kini 46-53 fps |
+| 9 | Optimasi: GPU di hutan, unduhan 78 MB semula | Hutan 60 fps di 1080p, unduhan di bawah 40 MB | Unduhan tercapai (37 MB). Hutan 50-52 fps, target 60 belum tercapai |
 | 10 | Perluasan keliling danau | Hanya setelah 1-9 disetujui | Belum |
 
 ## Siklus review

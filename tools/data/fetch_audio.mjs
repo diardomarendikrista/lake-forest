@@ -1,6 +1,7 @@
 // Rekaman National Park Service (domain publik), direkam Jacob Job di Rocky Mountain National Park.
 // Disimpan sebagai .sound: pengelola unduhan (IDM) mencegat .mp3 sehingga browser menerima data kosong.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 const H = { headers: { 'User-Agent': 'Mozilla/5.0' } }, OUT = 'public/assets/audio/';
 const AV = 'https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/';
 const AMB = { 
@@ -22,4 +23,10 @@ await Promise.all([
     for (const x of u) { const n = await save(x, 'burung-' + b); list.push('burung-' + b); console.log(b, n >> 10, 'KB', x.split('/').pop()); }
   }),
 ]);
+// Kecilkan: Opus, burung mono dan paling lama 26 detik (game memutar potongan 9 detik).
+for (const n of [...Object.keys(AMB), ...list]) {
+  const bird = n.startsWith('burung-'), f = OUT + n + '.sound', tmp = f + '.ogg';
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', f, ...(bird ? ['-t', '26', '-ac', '1', '-b:a', '64k'] : ['-b:a', '112k']), '-c:a', 'libopus', '-map_metadata', '-1', tmp]);
+  fs.renameSync(tmp, f);
+}
 fs.writeFileSync(OUT + 'burung.json', JSON.stringify(list.sort()));

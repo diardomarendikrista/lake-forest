@@ -11,7 +11,7 @@ export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.0
   const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), side = new THREE.Vector3(), nrm = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Vector3();
   const la = r() * 6.283, lean = [Math.cos(la) * tip, Math.sin(la) * tip];
   // Siluet tajuk: kerucut (cemara) atau membulat (pinus). k = 1 di dasar tajuk, 0 di pucuk.
-  const env = (k) => spread * (round ? Math.sqrt(k) * (1.2 - 0.45 * k) : 0.25 * Math.sqrt(k) + 0.75 * k);
+  const env = (k) => spread * (round ? Math.sqrt(k) * (1.2 - 0.45 * k) : 0.1 * Math.sqrt(k) + 0.9 * k);
   /** Satu kartu melengkung dengan lipatan V, tumbuh dari `o` ke arah `dir`. */
   const card = (o, dir, len, w, roll, fold, droop, n, k, t) => {
     side.crossVectors(dir, up).normalize(); nrm.crossVectors(side, dir).normalize();
@@ -36,7 +36,7 @@ export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.0
   // Kayu dahan: pita tipis bersilang, memakai bagian batang pada atlas kulit kayu (mesh batang).
   const wp = [], wn = [], wu = [], ws = [], wi = [];
   const stem = (along, len, k) => {
-    for (const v of [[0, 1, 0], [1, 0, 0]]) { const b0 = wp.length / 3; for (let s = 0; s <= 2; s++) { const q = along(s / 2 * 0.92), w = (bare ? 0.0034 : 0.0022) * (0.4 + k) * (1 - s * 0.38); for (const e of [-1, 1]) { const g = v[1] ? [0, e * w, 0] : [e * w * 0.7, 0, e * w * 0.7]; wp.push(q.x + g[0], q.y + g[1], q.z + g[2]); wn.push(0, 1, 0); wu.push(e * 0.1, s * len * 8); ws.push(0.5); } } for (let s = 0; s < 2; s++) { const a = b0 + s * 2; wi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+    for (const v of [[0, 1, 0], [1, 0, 0]]) { const b0 = wp.length / 3; for (let s = 0; s <= 2; s++) { const q = along(s / 2 * 0.92), w = (bare ? 0.0034 : 0.0012) * (0.4 + k) * (1 - s * 0.38); for (const e of [-1, 1]) { const g = v[1] ? [0, e * w, 0] : [e * w * 0.7, 0, e * w * 0.7]; wp.push(q.x + g[0], q.y + g[1], q.z + g[2]); wn.push(0, 1, 0); wu.push(e * 0.1, s * len * 8); ws.push(0.5); } } for (let s = 0; s < 2; s++) { const a = b0 + s * 2; wi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2, a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
   };
   for (let b = 0; b < boughs; b++) {
     const u = (b + r() * 0.9) / boughs, t = start + (1 - start) * (1 - Math.pow(1 - u, 1.25)) * 0.985;
@@ -44,7 +44,7 @@ export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.0
     const k = (1 - t) / (1 - start), whorl = 0.88 + 0.13 * Math.sin(t * 74 + seed + Math.sin(t * 9) * 2);
     const yaw = b * 2.39996 + (r() - 0.5) * 0.9;
     // `lop` = tajuk lebih tipis di satu sisi, seperti pohon yang kalah berebut cahaya.
-    const len = (env(k) * whorl * (0.52 + r() * 0.68) + 0.016 * Math.min(1, k * 7 + 0.3)) * (t < start + 0.05 ? 0.65 : 1) * (1 - lop * (0.5 + 0.5 * Math.cos(yaw - la)));
+    const len = (env(k) * whorl * (0.42 + r() * 0.82) + 0.014 * Math.min(1, k * 7 + 0.25)) * (t < start + 0.05 ? 0.65 : 1) * (1 - lop * (0.5 + 0.5 * Math.cos(yaw - la)));
     const pitch = THREE.MathUtils.lerp(-0.38, 0.95, Math.pow(t, 2.4)) + (r() - 0.5) * 0.3;
     const main = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)), droop = 0.12 + r() * 0.18;
     const o = new THREE.Vector3(lean[0] * t, t, lean[1] * t);
@@ -57,17 +57,21 @@ export function buildTree({ seed, boughs, segs, width, spread, start, gaps = 0.0
     for (let i = 0; i < n; i++) {
       const f = 0.12 + (0.86 * (i + r() * 0.5)) / n, tip = i === n - 1, sgn = i % 2 ? 1 : -1;
       const a2 = ang + (tip ? 0 : sgn * (1.05 - 0.45 * f + (r() - 0.5) * 0.4)), pp = pitch * 0.6 - droop * f + (r() - 0.4) * 0.5;
-      const l2 = Math.min(0.06, Math.max(0.018, len * (tip ? 0.32 : 0.62 * Math.sin(Math.PI * (0.25 + 0.68 * f))))) * (0.85 + r() * 0.4);
+      const l2 = Math.min(0.06, Math.max(0.018 * Math.min(1, 0.35 + k * 5), len * (tip ? 0.32 : 0.62 * Math.sin(Math.PI * (0.25 + 0.68 * f))))) * (0.85 + r() * 0.4);
       card(along(f), new THREE.Vector3(Math.cos(a2) * Math.cos(pp), Math.sin(pp), Math.sin(a2) * Math.cos(pp)), l2, l2 * 0.98, (r() - 0.5) * 1.3, 0.25 + r() * 0.3, 0.16, 1, k, t);
     }
   }
   const leaves = geo(pos, nor, uv, shade, idx);
 
-  const tp = [], tn = [], tu = [], ts = [], ti = [], R = 0.0135, rows = [0, 0.02, 0.07, 0.3, 0.65, 0.99];
+  const tp = [], tn = [], tu = [], ts = [], ti = [], R = 0.0135, rows = [0, 0.008, 0.024, 0.07, 0.3, 0.65, 0.99];
   rows.forEach((y) => {
     y *= cut;
-    const rad = R * (1 - y) ** 0.85 * (y === 0 ? 1.7 : y < 0.03 ? 1.22 : 1) + 0.0006;
-    for (let i = 0; i <= trunkSides; i++) { const a = (i / trunkSides) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a); tp.push(x * rad + lean[0] * y, y - (y === 0 ? 0.03 : 0), z * rad + lean[1] * y); tn.push(x, 0, z); tu.push((i / trunkSides) * 1, y * 14); ts.push(y < start ? 0.85 : 0.3); }
+    const flare = y === 0 ? 1 : y < 0.01 ? 0.5 : y < 0.03 ? 0.16 : 0;
+    for (let i = 0; i <= trunkSides; i++) {
+      // Pangkal melebar menjadi beberapa kaki akar yang masuk ke tanah.
+      const a = (i / trunkSides) * Math.PI * 2, x = Math.cos(a), z = Math.sin(a), toe = Math.max(0, Math.cos(a * 4 + seed + Math.sin(a + seed))) ** 1.5;
+      const rad = R * (1 - y) ** 0.85 * (1 + flare * (0.45 + 1.5 * toe)) + 0.0006; tp.push(x * rad + lean[0] * y, y - (y === 0 ? 0.03 : 0), z * rad + lean[1] * y); tn.push(x, 0, z); tu.push((i / trunkSides) * 1, y * 14); ts.push(y < start ? 0.85 : 0.3);
+    }
   });
   for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < trunkSides; i++) { const a = j * (trunkSides + 1) + i, b = a + trunkSides + 1; ti.push(a, b, a + 1, a + 1, b, b + 1); }
   const off = tp.length / 3; tp.push(...wp); tn.push(...wn); tu.push(...wu); ts.push(...ws); wi.forEach((i) => ti.push(i + off));

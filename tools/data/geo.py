@@ -1,5 +1,6 @@
 """Pembaca data geo mentah: elevasi dan foto udara sebagai array numpy. Baris = selatan, kolom = timur."""
 from pathlib import Path
+import gzip
 import numpy as np, tifffile
 from PIL import Image
 from scipy import ndimage as ndi
@@ -19,6 +20,13 @@ def dem(name, n):
 
 def image(name, n):
     return mosaic(name, n, lambda p: np.asarray(Image.open(f"{p}.png").convert("RGB")))
+
+
+def pack16(a, path):
+    """Simpan uint16 2D sebagai selisih dari tetangganya, byte rendah dan tinggi dipisah, lalu gzip. Dibaca `loadPacked` di src/core/assets.js."""
+    d = a.astype(np.int32); d[1:, 1:] = a[1:, 1:].astype(np.int32) - a[:-1, 1:] - a[1:, :-1] + a[:-1, :-1]
+    d[0, 1:] = np.diff(a[0].astype(np.int32)); d[1:, 0] = np.diff(a[:, 0].astype(np.int32)); d = (d & 65535).astype(np.uint16)
+    Path(path).write_bytes(gzip.compress((d & 255).astype(np.uint8).tobytes() + (d >> 8).astype(np.uint8).tobytes(), 9, mtime=0))
 
 
 def sample(a, half, x, z):

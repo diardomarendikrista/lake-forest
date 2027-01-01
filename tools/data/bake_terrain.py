@@ -41,13 +41,14 @@ inner = np.zeros_like(far); m0 = int((geo.FAR - geo.NEAR + 40) / 7.5); inner[m0:
 far = fracture(far, 7.5, ((62, 7.0), (27, 3.2)), 1 - ndi.gaussian_filter(inner, 3), 12)
 
 
-def save_h(a, name):
+def save_h(a, name, step):
+    # `step` = ketelitian dalam meter. Lebih halus dari ini hanya menambah ukuran unduhan.
     lo, hi = float(a.min()), float(a.max())
-    ((a - lo) / (hi - lo) * 65535).round().astype("<u2").tofile(OUT / name)
-    return dict(min=lo, max=hi, size=a.shape[0])
+    geo.pack16(((a - lo) / step).round().astype(np.uint16), OUT / name)
+    return dict(min=lo, step=step, size=a.shape[0])
 
 
-meta = dict(far=dict(half=geo.FAR, **save_h(far, "height_far.terrain")), near=dict(half=geo.NEAR, **save_h(near, "height_near.terrain")))
+meta = dict(far=dict(half=geo.FAR, **save_h(far, "height_far.terrain", .05)), near=dict(half=geo.NEAR, **save_h(near, "height_near.terrain", .005)))
 
 # Foto udara: hijaukan aspen musim gugur, angkat bayangan yang sudah terekam di foto.
 img = np.asarray(Image.fromarray(geo.image("img_far", 4)).resize((4096, 4096), Image.BOX)).astype(np.float32) / 255
@@ -66,7 +67,7 @@ gain = np.clip((.17 / (low + .012)), .8, 5) ** .75
 lin *= (1 + (gain - 1) * rock)[..., None]
 aspen = np.clip((sat - .45) * 4, 0, 1) * (f2 < 420) * np.clip((lin[..., 0] - lin[..., 1] * .8) * 30, 0, 1)
 lin = lin * (1 - aspen[..., None]) + aspen[..., None] * np.array([.045, .07, .022], np.float32)
-Image.fromarray((np.clip(lin, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(OUT / "albedo_far.webp", quality=88)
+Image.fromarray((np.clip(lin, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(OUT / "albedo_far.webp", quality=78, method=6)
 
 nl = (geo.image('img_near', 1).astype(np.float32) / 255) ** 2.2
 ns = (nl.max(2) - nl.min(2)) / (nl.max(2) + 1e-4); na = np.clip((ns - .5) * 4, 0, 1) * np.clip((nl[..., 0] - nl[..., 1] * .8) * 30, 0, 1)
@@ -90,10 +91,10 @@ for a in np.linspace(0, 2 * np.pi, 12, endpoint=False):
     ao += 1 - hz / np.sqrt(1 + hz * hz)
 ao = ndi.zoom(ao / 12, 2, order=1)
 dd = np.asarray(Image.fromarray((dens * 255).astype(np.uint8)).resize((2048, 2048), Image.BOX))
-Image.fromarray(np.dstack([vis * 255, ao * 255, dd]).astype(np.uint8)).save(OUT / "light_far.png")
+Image.fromarray(np.dstack([vis * 255, ao * 255, dd]).astype(np.uint8)).save(OUT / "light_far.webp", quality=90, method=6)
 
 # Pohon: rapat di dekat danau, makin jarang makin jauh; buang yang tidak mungkin terlihat dari tepi danau.
-V = [np.array(scene.VIEW), np.array([50., -95.]), np.array([-95., -60.])]
+V = [np.array(scene.VIEW), np.array([50., -95.]), np.array([-34., -117.]), np.array([101., -19.]), np.array([-95., -60.])]
 rs = 15 * 1.02 ** np.arange(300); az = np.radians(np.arange(0, 360, .25))
 hor = []
 for p in V:
@@ -126,6 +127,8 @@ for r0, r1, step in ((0, 420, 3.7), (420, 1100, 4.6), (1100, 2300, 7.0), (2300, 
     e = np.clip((h - 250) / 300, 0, 1)
     size = np.clip(rng.lognormal(0, .28, x.size), .45, 1.6) * (1 - .55 * e) * 12.5 * (1.0 if step < 5 else 1.1 if step < 8 else 1.25)
     trees.append(np.column_stack([x, h, z, size])); print("pohon", r0, r1, x.size, flush=True)
-T = np.concatenate(trees).astype("<f4"); T.tofile(OUT / "trees.terrain")
+T = np.concatenate(trees)
+# x dan z dalam 1/6 m dari -5400, tinggi pohon dalam 1/1000 m. Tinggi tanah dihitung ulang di game.
+geo.pack16(np.stack([(T[:, 0] + 5400) * 6, (T[:, 2] + 5400) * 6, T[:, 3] * 1000]).round().clip(0, 65535).astype(np.uint16), OUT / "trees.terrain")
 meta.update(level=lvl, trees=len(T), sun=S.tolist(), view=scene.VIEW, viewAz=scene.VIEW_AZ)
-(OUT / "terrain.json").write_text(json.dumps(meta, indent=1)); print(len(T), "pohon", {k: round(v["max"]) for k, v in meta.items() if isinstance(v, dict)})
+(OUT / "terrain.json").write_text(json.dumps(meta, indent=1)); print(len(T), "pohon", {k: v["size"] for k, v in meta.items() if isinstance(v, dict)})

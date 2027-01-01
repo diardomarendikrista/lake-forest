@@ -37,8 +37,8 @@ function thin(g, keep, grow) {
 
 export async function createShore(hf, env, view, forest) {
   const group = new THREE.Group(), wind = uniform(1);
-  const [b4, b5, set, log, shrub, fern, roots, twigs, stump, root, grass] = await Promise.all([
-    ...['namaqualand_boulder_04', 'namaqualand_boulder_05', 'rock_moss_set_02', 'dead_tree_trunk_02', 'shrub_04', 'fern_02', 'pine_roots', 'dry_branches_medium_01', 'tree_stump_01', 'single_root'].map((n) => loadGLB(`models/${n}.glb`)),
+  const [b4, b5, set, log, shrub, fern, twigs, stump, root, grass] = await Promise.all([
+    ...['namaqualand_boulder_04', 'namaqualand_boulder_05', 'rock_moss_set_02', 'dead_tree_trunk_02', 'shrub_04', 'fern_02', 'dry_branches_medium_01', 'tree_stump_01', 'single_root'].map((n) => loadGLB(`models/${n}.glb`)),
     loadAlphaTexture('foliage/grass.webp', 0.4),
   ]);
   const add = (part, material, list, shadow = true, kind = null, name = kind) => {
@@ -61,7 +61,7 @@ export async function createShore(hf, env, view, forest) {
     const col = mix(mix(granite.mul(speck).mul(stain), vec3(0.34, 0.34, 0.26).mul(l.mul(1.6).add(0.45)), lichen), vec3(0.06, 0.075, 0.022).mul(l.mul(3).add(0.5)), moss);
     // Di bawah air batu tertutup lumpur dan ganggang cokelat; granit pucat terlihat seperti es.
     const silt = smoothstep(0.02, -0.3, P.y.add(n.mul(0.08)));
-    m.colorNode = mix(col.mul(wet.mul(-0.5).add(1)), vec3(0.19, 0.135, 0.07).mul(l.mul(3).add(0.5)), silt.mul(0.9));
+    m.colorNode = mix(col.mul(wet.mul(-0.5).add(1)), vec3(0.15, 0.118, 0.07).mul(l.mul(3).add(0.5)), silt.mul(0.9));
     m.specularIntensityNode = smoothstep(-0.03, 0.01, P.y);
     m.roughnessNode = mix(float(0.92), float(0.3), wet);
     return m;
@@ -99,13 +99,21 @@ export async function createShore(hf, env, view, forest) {
   }
   // Batu besar di lantai hutan.
   for (let i = 0; i < 170; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 90, x = view.x + Math.cos(a) * d, z = view.z + Math.sin(a) * d; if (hf.height(x, z) > 0.8 && Math.hypot(x - view.x, z - view.z) > 5) put('big', (r() * 2) | 0, x, z, 0.7 + r() * 2.1, 0.25); }
+  // Dataran di atas tebing: batu lepas dan semak, supaya tidak polos. Dicari di tempat landai yang bersebelahan dengan lereng curam.
+  const shelf = [];
+  for (let i = 0; i < 40000 && shelf.length < 1500; i++) {
+    const a = r() * 6.283, d = 60 + Math.sqrt(r()) * 290, x = -21 + Math.cos(a) * d, z = -19 + Math.sin(a) * d;
+    if (H(x, z) < 2.5 || Math.hypot(x - view.x, z - view.z) < 60 || hf.slope(x, z) > 0.6 || Math.max(hf.slope(x + 9, z), hf.slope(x - 9, z), hf.slope(x, z + 9), hf.slope(x, z - 9)) < 0.75) continue;
+    shelf.push([x, z]);
+  }
+  for (const [x, z] of shelf.slice(0, 420)) { const big1 = r() > 0.75; put(big1 ? 'big' : 'small', (r() * (big1 ? big : small).length) | 0, x, z, big1 ? 1 + r() * 2 : 0.5 + r() * 0.9, 0.25); }
   const close = (o) => Math.hypot(o.x - view.x, o.z - view.z) < 48;
   const both = (hi, lo, mats, ls, kind) => hi.forEach((p, i) => { add(p, mats[i], ls[i].filter(close), true, kind); add(lo[i], mats[i], ls[i].filter((o) => !close(o)), false, kind); });
   both(big, bigLo, bm, lists.big, 'batu besar'); both(small, smallLo, sm, lists.small, 'batu kecil');
 
   // ---- Kayu mati: tenggelam di air dangkal dan tergeletak di tepi.
   const lp = parts(log)[0], lm = new THREE.MeshPhysicalNodeMaterial({ map: lp.m.map, normalMap: lp.m.normalMap, roughness: 0.9 });
-  lm.colorNode = mix(vec3(luminance(texture(lp.m.map, uv()).rgb)), texture(lp.m.map, uv()).rgb, 0.35).mul(mix(vec3(0.62, 0.57, 0.5), vec3(1.5, 1.05, 0.58), smoothstep(0.05, -0.1, positionWorld.y)));
+  lm.colorNode = mix(vec3(luminance(texture(lp.m.map, uv()).rgb)), texture(lp.m.map, uv()).rgb, 0.35).mul(mix(vec3(0.62, 0.57, 0.5), vec3(1.2, 0.93, 0.6), smoothstep(0.05, -0.1, positionWorld.y)));
   lm.specularIntensityNode = smoothstep(-0.03, 0.01, positionWorld.y).mul(0.6);
   const logs = [], lu = underside(lp.g), lb = lp.g.boundingBox, alongX = lb.max.x - lb.min.x >= lb.max.z - lb.min.z;
   // Kayu mengikuti lereng dan sebagian badannya terbenam. Kayu yang menembus batang pohon hidup atau batu dibuang.
@@ -127,8 +135,7 @@ export async function createShore(hf, env, view, forest) {
   const nearTrees = forest.near.filter((t) => t.B[0] > 8 && Math.hypot(t.x - view.x, t.z - view.z) < 62);
   const spot = (R, test) => { for (let i = 0; i < 40; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * R, x = view.x + Math.cos(a) * d, z = view.z + Math.sin(a) * d; if (test(H(x, z), x, z)) return [x, z]; } return null; };
   const aroundTrees = (n, share) => (put) => { for (const t of nearTrees) for (let i = 0; i < n; i++) if (r() < share) { const a = r() * 6.283, s = (0.75 + r() * 0.5) * Math.min(1.7, 0.7 + t.B[0] * 0.05), d = t.B[0] * t.B[1] * 0.014 + s * 0.3; put({ x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, s, ry: -a }); } };
-  litter(roots, vec3(1.15, 1.0, 0.84), 'akar', { sink: 0.3 }, aroundTrees(2, 0.55));
-  litter(root, vec3(1.15, 1.0, 0.84), 'akar', { sink: 0.35, long: true }, aroundTrees(1, 0.45));
+  litter(root, vec3(2.1, 1.85, 1.55), 'akar', { sink: 0.35, long: true }, aroundTrees(1, 0.45));
   litter(twigs, vec3(1.3, 1.16, 1.0), 'ranting', { sink: 0.06, long: true }, (put) => { for (let i = 0; i < 520; i++) { const p = spot(48, (y, x, z) => y > 0.05 && noise2(x / 7 + 3, z / 7) > -0.15); if (p) put({ x: p[0], z: p[1], s: 0.35 + r() * 0.95, ry: r() * 6.28 }); } });
   litter(stump, vec3(0.7, 0.64, 0.56), 'tunggul', { sink: 0.18, tilt: 0.7 }, (put) => { for (let i = 0; i < 13; i++) { const p = spot(55, (y, x, z) => y > 0.9 && Math.hypot(x - view.x, z - view.z) > 7 && !nearTrees.some((t) => Math.hypot(t.x - x, t.z - z) < 1.6)); if (p) { const s = 0.9 + r() * 0.7; put({ x: p[0], z: p[1], s, ry: r() * 6.28 }); colliders.push({ x: p[0], z: p[1], r: s * 0.36 }); } } }, true);
   // Kerikil: padat di garis air, jarang di lantai hutan. Tanpa bayangan dan tanpa pantulan supaya murah.
@@ -147,7 +154,8 @@ export async function createShore(hf, env, view, forest) {
   const sp = parts(shrub), fp = parts(fern);
   sp.forEach((p) => add(p, plant(p, vec3(0.72, 0.85, 0.5), 0.006), scatter(1900, 75, (x, y, z, d) => y > 0.12 && y < 2.6 && d > 3.2 && noise2(x / 6, z / 6) > 0.02, (x, y, z) => ({ x, y: y - 0.05, z, s: 0.7 + r() * 0.9, ry: r() * 6.28 })), true, null, 'semak'));
   // Semak di sekeliling danau supaya tepi seberang tidak gundul.
-  { const ring = []; for (let i = 0; i < 9000 && ring.length < 620; i++) { const a = r() * 6.283, d = 60 + r() * 110, x = -21 + Math.cos(a) * d, z = -19 + Math.sin(a) * d, y = H(x, z); if (y < 0.1 || y > 2.4 || Math.hypot(x - view.x, z - view.z) < 60 || noise2(x / 9, z / 9) < -0.1 || hf.slope(x, z) > 0.7) continue; ring.push({ x, y: y - 0.08, z, s: 1.1 + r() * 1.5, ry: r() * 6.28 }); } sp.forEach((p) => add({ g: thin(p.g, 0.14, 2.3) }, plant(p, vec3(0.62, 0.8, 0.42), 0.006), ring, false, null, 'semak seberang')); }
+  { const ring = []; for (let i = 0; i < 9000 && ring.length < 620; i++) { const a = r() * 6.283, d = 60 + r() * 110, x = -21 + Math.cos(a) * d, z = -19 + Math.sin(a) * d, y = H(x, z); if (y < 0.1 || y > 2.4 || Math.hypot(x - view.x, z - view.z) < 60 || noise2(x / 9, z / 9) < -0.1 || hf.slope(x, z) > 0.7) continue; ring.push({ x, y: y - 0.08, z, s: 1.1 + r() * 1.5, ry: r() * 6.28 }); } for (const [x, z] of shelf.slice(420)) ring.push({ x, y: H(x, z) - 0.1, z, s: 0.9 + r() * 1.6, ry: r() * 6.28 });
+    sp.forEach((p) => add({ g: thin(p.g, 0.14, 2.3) }, plant(p, vec3(0.62, 0.8, 0.42), 0.006), ring, false, null, 'semak seberang')); }
   fp.forEach((p) => add(p, plant(p, vec3(0.7, 0.8, 0.5), 0.004), scatter(420, 60, (x, y, z, d) => y > 1 && d > 3 && noise2(x / 8 + 9, z / 8) > 0.02, (x, y, z) => ({ x, y: y - 0.03, z, s: 0.22 + r() * 0.2, ry: r() * 6.28 })), true, null, 'pakis'));
 
   // ---- Rumput: rumpun foto pada tiga kartu silang yang dilengkungkan.
@@ -156,8 +164,10 @@ export async function createShore(hf, env, view, forest) {
   const gg = new THREE.InstancedBufferGeometry();
   gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); gg.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(gu, 2)); gg.setIndex(gi);
   const tufts = scatter(150000, 55, (x, y, z, d) => y > 0.05 && y < 6 && noise2(x / 5, z / 5) + noise2(x / 1.7, z / 1.7) * 0.5 + (y < 0.9 ? 0.16 : -0.05) > 0.02 && r() > d / 70, (x, y, z) => [x, y - 0.03, z, r() * 6.28, 0.32 + r() * 0.5, (r() * 4) | 0, Math.min(1, Math.max(0, 0.45 + noise2(x / 7, z / 7) + (r() - 0.5) * 0.5)), r()]);
+  // Rumput pendek jarang di sela rumpun: tanah dekat pemain tidak kosong.
+  tufts.push(...scatter(30000, 34, (x, y, z, d) => y > 0.05 && y < 1.4 && r() > d / 36 && noise2(x / 3 + 5, z / 3) > -0.35, (x, y, z) => [x, y - 0.02, z, r() * 6.28, 0.12 + r() * 0.2, (r() * 4) | 0, Math.min(1, Math.max(0, 0.6 + noise2(x / 7, z / 7))), r()]));
   // Semak rendah dan rumput tinggi di seluruh keliling danau, supaya tepi seberang tidak gundul.
-  for (let i = 0; i < 160000 && tufts.length < 36000; i++) {
+  for (let i = 0; i < 160000 && tufts.length < 46000; i++) {
     const a = r() * 6.283, d = 60 + Math.pow(r(), 1.3) * 120, x = -21 + Math.cos(a) * d, z = -19 + Math.sin(a) * d, y = hf.height(x, z);
     if (y < 0.03 || y > 9 || Math.hypot(x - view.x, z - view.z) < 50 || noise2(x / 6, z / 6) + (y < 1.2 ? 0.4 : 0) < 0 || hf.slope(x, z) > 0.75) continue;
     tufts.push([x, y - 0.05, z, r() * 6.28, 0.7 + r() * 1.1, (r() * 4) | 0, Math.max(0, 0.25 + noise2(x / 13, z / 13) * 0.8), r()]);
@@ -173,9 +183,9 @@ export async function createShore(hf, env, view, forest) {
     positionPrevious.assign(o); return o;
   })();
   const gt = texture(grass, uv().add(vec3(iB.y.mul(0.25), 0, 0).xy)), hh = uv().y;
-  gm.colorNode = vec4(gt.rgb.mul(mix(vec3(0.75, 0.9, 0.55), vec3(1.5, 1.2, 0.62), iB.z)).mul(smoothstep(0, 0.45, hh).mul(0.65).add(0.35)), gt.a);
+  gm.colorNode = vec4(gt.rgb.mul(mix(vec3(0.75, 0.9, 0.55), vec3(1.5, 1.2, 0.62), iB.z)).mul(smoothstep(0, 0.45, hh).mul(0.5).add(0.5)), gt.a);
   gm.normalNode = transformNormalToView(normalize(vec3(0.05, 1, 0.05)));
-  gm.aoNode = smoothstep(0, 0.4, hh).mul(0.6).add(0.4);
+  gm.aoNode = smoothstep(0, 0.4, hh).mul(0.35).add(0.65);
   const gmesh = new THREE.Mesh(gg, gm); gmesh.name = 'rumput'; gmesh.frustumCulled = false; gmesh.receiveShadow = true; group.add(gmesh);
 
   group.userData = { colliders, stats: { tufts: tufts.length, rocks: [...lists.big, ...lists.small].reduce((s, l) => s + l.length, 0) }, reflectionSkip: [gmesh] };

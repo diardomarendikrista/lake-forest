@@ -117,3 +117,18 @@ Masih jelek: pucuk sebagian pohon tumpul, beberapa pinus masih kecokelatan, lere
 | tebing | 77 | 60 | 69 |
 
 Masih jelek: dataran di atas tebing polos, tanah terbuka tanpa rumput di tepi air datar, hutan di tempat teduh masih agak gelap, pucuk sebagian pohon tumpul, akar tampak diletakkan di sebelah batang dan belum menyatu dengannya. Belum dinilai manusia: suara dan pergantian pohon saat berjalan (jaraknya kini 21 m, lebih dekat dari sebelumnya).
+
+## Putaran 24-31: titik awal, pohon jauh, riak, suara, unduhan
+
+- Titik awal pindah ke tepi timur laut, menghadap puncak batu dan tebing granit (azimut 247). Posisi uji relatif terhadap titik awal, jadi angka putaran ini tidak bisa dibandingkan langsung dengan putaran 23.
+- Pohon jauh seperti sosis karena dua hal: pucuk tajuk terlalu lebar, dan impostor mencampur dua arah potret di hampir semua sudut. Pucuk dirampingkan, campuran hanya terjadi di 16% sudut.
+- Air: riak lama ada tetapi terlalu kecil untuk terlihat. Kini tiga lapis gelombang, petak angin yang merambat, dan lingkaran riak dari ikan, serangga, dan kaki pemain.
+- Suara: terukur sekitar -46 dBFS, sangat pelan. Kini sekitar -28 dBFS dengan pembatas puncak.
+- Hutan teduh: eksposur naik pelan saat pandangan dipenuhi pohon (`src/core/eyeAdaptation.js`).
+- Pangkal batang melebar menjadi kaki akar. Model `pine_roots` dibuang karena tampak seperti lembaran di samping pohon.
+- Dataran di atas tebing diberi batu dan semak; tanah di tepi air diberi rumput pendek dan variasi warna.
+- Unduhan 78 MB menjadi 37 MB: elevasi disimpan sebagai selisih lalu gzip, langit hanya setengah atas, suara Opus.
+- GPU 1080p penuh: utama 64 fps, hutan 52, tajuk 50, naik 50. Bahan daun yang lebih sederhana dan jarak pohon rinci yang lebih pendek sudah dicoba dan tidak menaikkan fps hutan. Resolusi adaptif menutup sisanya saat bermain.
+- Objek melayang: 0 dari 3.540.
+
+Masih jelek: tepi air di titik awal teduh sehingga latar depan agak gelap, rumput pendek tampak seperti bintang bila dilihat dari atas, puncak tebing terjauh masih halus. Belum dinilai manusia: suara, kehalusan adaptasi cahaya, dan pergantian pohon saat berjalan.

@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, positionLocal, positionPrevious, normalLocal, vec2, vec3, vec4, float, Fn, sin, cos, texture, uv, transformNormalToView, varying, time, atan, cameraPosition, floor, fract, mix, normalize, smoothstep, positionWorld, dot, max, uniform, PI, deltaTime, step, positionView, screenCoordinate, textureLoad, dFdx, dFdy, fwidth } from 'three/tsl';
 import { CONFIG } from '../config.js';
-import { loadBuffer, loadTexture } from '../core/assets.js';
+import { loadPacked, loadTexture } from '../core/assets.js';
 import { loadAlphaTexture } from '../core/mipmaps.js';
 import { buildTree, VARIANTS } from './treeGeometry.js';
 import { noise2 } from '../core/random.js';
@@ -30,9 +30,10 @@ function instanced(geometry, material, capacity) {
 
 export class Forest {
   static async create(renderer, hf, env) {
-    const [twig, buf, bough, barkD, barkN, pineTwig, pineBough] = await Promise.all([loadAlphaTexture('foliage/twig.webp', 0.4), loadBuffer('terrain/trees.terrain'), loadAlphaTexture('foliage/bough.webp', 0.42), loadTexture('textures/pine_bark_diff.webp'), loadTexture('textures/pine_bark_nor.webp', { srgb: false }), loadAlphaTexture('foliage/pine_twig.webp', 0.4), loadAlphaTexture('foliage/pine_bough.webp', 0.42)]);
+    const f0 = hf.meta;
+    const [twig, buf, bough, barkD, barkN, pineTwig, pineBough] = await Promise.all([loadAlphaTexture('foliage/twig.webp', 0.4), loadPacked('terrain/trees.terrain', f0.trees), loadAlphaTexture('foliage/bough.webp', 0.42), loadTexture('textures/pine_bark_diff.webp'), loadTexture('textures/pine_bark_nor.webp', { srgb: false }), loadAlphaTexture('foliage/pine_twig.webp', 0.4), loadAlphaTexture('foliage/pine_bough.webp', 0.42)]);
     const f = new Forest(); f.hf = hf; f.env = env; f.group = new THREE.Group(); f.wind = uniform(1);
-    f.twig = [twig, pineTwig]; f.leaf = []; f.leafNear = []; [bough, pineBough].forEach((b, i) => f._materials(b, barkD, barkN, i)); f._geometry(); await f._bake(renderer); f._place(new Float32Array(buf));
+    f.twig = [twig, pineTwig]; f.leaf = []; f.leafNear = []; [bough, pineBough].forEach((b, i) => f._materials(b, barkD, barkN, i)); f._geometry(); await f._bake(renderer); f._place(buf);
     return f;
   }
 
@@ -58,7 +59,7 @@ export class Forest {
     })();
     const worldN = varying(rotY(normalLocal, iA.w));
     // Rona tiap pohon: hijau kebiruan, zaitun, atau kekuningan; terang-gelapnya juga berbeda. Kurang dari 1% memerah karena kumbang kulit kayu.
-    const tone = mix(mix(vec3(0.5, 0.66, 0.68), vec3(0.6, 0.7, 0.55), smoothstep(0, 0.55, iB.z)), vec3(0.72, 0.74, 0.5), smoothstep(0.55, 1, iB.z)).mul(kind ? vec3(0.82, 1.02, 0.92) : vec3(1));
+    const tone = mix(mix(vec3(0.5, 0.66, 0.68), vec3(0.6, 0.7, 0.55), smoothstep(0, 0.55, iB.z)), vec3(0.64, 0.71, 0.5), smoothstep(0.55, 1, iB.z)).mul(kind ? vec3(0.82, 1.02, 0.92) : vec3(1));
     const tint = mix(tone.mul(fract(iB.w.mul(7.31)).mul(0.45).add(0.75)), vec3(0.95, 0.62, 0.42), step(0.994, fract(iB.w.mul(13.7)))).toVertexStage();
     const shade = attribute('shade', 'float');
     // Di luar jangkauan peta bayangan, pohon saling menaungi: makin rendah makin gelap, tergantung kerapatan hutan.
@@ -93,10 +94,11 @@ export class Forest {
     if (this.bark) return;
     const bark = this.bark = new THREE.MeshPhysicalNodeMaterial({ roughness: 0.95 });
     bark.specularIntensityNode = float(0.2); // Hanya dahan yang boleh disembunyikan; batang utama (dekat sumbu pohon) selalu utuh.
-    bark.maskNode = clearOfFace.or(varying(attribute('position', 'vec3').xz.length()).lessThan(0.05));
+    const fromAxis = varying(attribute('position', 'vec3').xz.length());
+    bark.maskNode = clearOfFace.or(fromAxis.lessThan(0.05));
     bark.positionNode = place(true);
     const bt = texture(barkD, uv().mul(vec2(1, 1))).rgb;
-    bark.colorNode = mix(vec3(dot(bt, vec3(0.333))), bt, 0.45).mul(vec3(1.15, 1.05, 0.95)).mul(shade.mul(0.35).add(0.65));
+    bark.colorNode = mix(vec3(dot(bt, vec3(0.333))), bt, 0.45).mul(mix(vec3(1.15, 1.05, 0.95), vec3(1.7, 1.15, 0.72), smoothstep(0.015, 0.03, fromAxis))).mul(shade.mul(0.35).add(0.65));
     const bn = texture(barkN, uv()).xy.mul(2).sub(1);
     bark.normalNode = transformNormalToView(normalize(worldN.add(vec3(worldN.z, 0, worldN.x.negate()).mul(bn.x)).add(vec3(0, bn.y.mul(0.8), 0))));
     bark.aoNode = shade.mul(0.55).add(0.45).mul(env.farLight().g);
@@ -105,7 +107,7 @@ export class Forest {
 
   _geometry() {
     this.lods = [
-      VARIANTS.map((v) => buildTree({ ...v, segs: 3, twigs: 13 })),
+      VARIANTS.map((v) => buildTree({ ...v, segs: 3, twigs: 11, trunkSides: 16 })),
       VARIANTS.map((v) => buildTree({ ...v, boughs: Math.round(v.boughs * 0.62), width: v.width * 1.5, segs: 1, trunkSides: 4 })),
     ];
     // Geometri sedang dipakai dua kali: dengan bayangan (dekat) dan tanpa bayangan.
@@ -197,7 +199,7 @@ export class Forest {
     })();
     // Campur dua arah potret terdekat supaya pohon tidak berganti bentuk mendadak saat pemain berjalan.
     const rel = fract(ang.sub(iA.w).div(PI.mul(2)).add(2)).mul(AZ);
-    const cell = varying(floor(rel), 'impCell').add(0.5).floor(), blend = smoothstep(0.2, 0.8, varying(fract(rel), 'impBlend')), V = varying(variant, 'impVar').add(0.5).floor();
+    const cell = varying(floor(rel), 'impCell').add(0.5).floor(), blend = smoothstep(0.42, 0.58, varying(fract(rel), 'impBlend')), V = varying(variant, 'impVar').add(0.5).floor();
     // Render target WebGPU: baris v berada di atas.
     const auv = (c) => vec2(c.add(uv().x).div(AZ), V.add(uv().y.oneMinus()).div(VARIANTS.length));
     const u0 = auv(cell), u1 = auv(cell.add(1).mod(AZ)), g = vec2(uv().x.div(AZ), uv().y.oneMinus().div(VARIANTS.length)), gx = dFdx(g), gy = dFdy(g);
@@ -206,7 +208,7 @@ export class Forest {
     const a = c.a.max(0.004), col = c.rgb.div(a), nm = n.xyz.div(a).mul(2).sub(1), open = n.a.div(a).clamp(0, 1);
     // Makin kecil di layar, makin dikuatkan cakupannya supaya tajuk tidak menipis.
     const lod = fwidth(uv().y).mul(CELL_H).max(1).log2();
-    m.colorNode = vec4(col.mul(col).mul(tint).mul(canopy(uv().y)), c.a.mul(lod.mul(0.12).add(1)));
+    m.colorNode = vec4(col.mul(col).mul(tint).mul(canopy(uv().y)), c.a.mul(lod.mul(0.07).add(1)));
     const yaw = varying(iA.w, 'impYaw');
     m.normalNode = transformNormalToView(normalize(normalize(rotY(nm, yaw)).mul(0.85).add(vec3(0, 0.3, 0)).add(env.sunD.mul(0.15))));
     m.aoNode = env.farLight().g.mul(open.mul(0.7).add(0.3));
@@ -219,8 +221,9 @@ export class Forest {
       const w = VARIANTS.map((v) => v.share * (v.pine ? Math.max(0.1, 1 + stand * 5) : 1)); let t = u * w.reduce((a, b) => a + b, 0);
       for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return i; return 0;
     }, young = VARIANTS.flatMap((v, i) => (v.young ? [i] : []));
-    for (let i = 0; i < d.length; i += 4) {
-      const x = d[i], z = d[i + 2], h = d[i + 3], r1 = fr(Math.sin(i * 12.9898) * 43758.5), r2 = fr(Math.sin(i * 78.233) * 12543.1), r3 = fr(Math.sin(i * 3.17) * 9631.7);
+    const count = d.length / 3;
+    for (let n = 0; n < count; n++) {
+      const i = n * 4, x = d[n] / 6 - 5400, z = d[n + count] / 6 - 5400, h = d[n + count * 2] / 1000, r1 = fr(Math.sin(i * 12.9898) * 43758.5), r2 = fr(Math.sin(i * 78.233) * 12543.1), r3 = fr(Math.sin(i * 3.17) * 9631.7);
       // Di lereng, pangkal ditanam lebih dalam supaya sisi bawahnya tidak menggantung.
       const y = hf.height(x, z) - 0.05 - Math.min(0.6, hf.slope(x, z) * h * 0.022);
       const tint = Math.min(1, Math.max(0, 0.42 + noise2(x / 60, z / 60) * 0.7 + (r3 - 0.5) * 0.6));

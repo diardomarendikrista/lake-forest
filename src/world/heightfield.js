@@ -1,17 +1,17 @@
-import { loadBuffer, loadJSON } from '../core/assets.js';
+import { loadJSON, loadPacked } from '../core/assets.js';
 
 /** Elevasi asli: peta jauh (7,5 m) dan peta dekat danau (0,5 m), disambung halus di tepinya. */
 export class Heightfield {
   static async load() {
-    const [meta, far, near] = await Promise.all([loadJSON('terrain/terrain.json'), loadBuffer('terrain/height_far.terrain'), loadBuffer('terrain/height_near.terrain')]);
+    const [meta, far, near] = await Promise.all([loadJSON('terrain/terrain.json'), loadPacked('terrain/height_far.terrain'), loadPacked('terrain/height_near.terrain')]);
     return new Heightfield(meta, far, near);
   }
 
   constructor(meta, far, near) {
     this.meta = meta;
-    const un = (b, m) => { const u = new Uint16Array(b), f = new Float32Array(u.length), k = (m.max - m.min) / 65535; for (let i = 0; i < u.length; i++) f[i] = u[i] * k + m.min; return f; };
+    const un = (u, m) => { const f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) f[i] = u[i] * m.step + m.min; return f; };
     this.far = { data: un(far, meta.far), ...meta.far };
-    if (far.byteLength !== 2 * meta.far.size ** 2) throw new Error('Data elevasi kosong: pengelola unduhan mungkin mencegat berkasnya.');
+    if (far.length !== meta.far.size ** 2) throw new Error('Data elevasi kosong: pengelola unduhan mungkin mencegat berkasnya.');
     this.near = { data: un(near, meta.near), ...meta.near };
   }
 

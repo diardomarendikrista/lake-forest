@@ -78,7 +78,7 @@ export async function createTerrain(hf, env, view, onProgress) {
     const bed = mix(silt, pebble, smoothstep(-1.5, -0.35, y.add(n1.mul(1.3))));
     const wet = smoothstep(0.16, 0.0, P.y.add(n3.mul(0.03)));
     const col = mix(bed, shore, smoothstep(-0.12, 0.06, y));
-    const macro = n1.mul(0.35).add(1);
+    const macro = n1.mul(0.35).add(n2.mul(0.3)).add(n3.mul(0.16)).add(1);
     // Makin jauh, warna mengikuti foto udara asli supaya menyatu dengan peta jauh.
     const aerial = texture(albedoNear, P.xz.add(384).div(768)).rgb, away = smoothstep(35, 110, positionWorld.sub(cameraPosition).length()).mul(smoothstep(0.02, 0.2, P.y)).mul(0.9);
     const ground = mix(col, mix(aerial, vec3(luma(aerial)).mul(vec3(1.15, 1.02, 0.66)), 0.65).mul(luma(col).div(0.055).clamp(0.45, 1.7)).mul(0.85).min(0.085), away);
@@ -91,7 +91,7 @@ export async function createTerrain(hf, env, view, onProgress) {
     nearMat.roughnessNode = mix(float(0.95), float(0.42), wet);
     const ng = triplanarNormal(gravelN, P.div(1.7), N, 0.9), nl = triplanarNormal(litterN, P.div(2.6), N, 1.0);
     nearMat.normalNode = transformNormalToView(normalize(mix(mix(ng, nl, smoothstep(0.1, 0.5, y)), g.normal, cliff)));
-    nearMat.aoNode = max(env.farLight().g, 0.55).mul(smoothstep(0.2, 2.2, P.y).mul(-0.3).add(1));
+    nearMat.aoNode = max(env.farLight().g, 0.55).mul(smoothstep(0.2, 2.2, P.y).mul(-0.12).add(1));
   }
 
   const nh = hf.near.half, H = (x, z) => hf.height(x, z), S = 64;
