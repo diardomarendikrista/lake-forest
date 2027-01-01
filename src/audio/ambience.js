@@ -3,7 +3,7 @@ import { assetURL } from '../core/preload.js';
 
 /** Suasana: danau + hutan + angin (rekaman lapangan), burung sebagai sumber 3D di pohon, langkah kaki sintetis. */
 export class Ambience {
-  constructor(forest) { this.forest = forest; this.beds = {}; this.birds = []; this.next = 12; this.t = 0; this.volume = Number(localStorage.getItem('volume') ?? 0.8); }
+  constructor(forest) { this.forest = forest; this.beds = {}; this.birds = []; this.next = 12; this.t = 0; this.volume = Number(localStorage.getItem('volume') ?? 0.5); }
 
   /** Dekode semua rekaman di layar muat; konteks offline tidak butuh klik pengguna. */
   async load(onEach) {

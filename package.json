@@ -1,6 +1,7 @@
 {
   "name": "danau-pinus",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

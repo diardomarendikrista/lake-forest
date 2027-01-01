@@ -66,3 +66,7 @@ node tools/qa/cost.mjs hutan
 Tutup game atau tab 3D lain sebelum mengukur: waktu GPU menjadi tidak sah bila GPU sedang dipakai.
 
 Berkas data memakai ekstensi `.terrain` dan `.sound` karena Internet Download Manager mencegat `.bin` dan `.mp3`.
+
+## Lisensi
+
+Kode: MIT (`LICENSE`). Aset memakai lisensi sumbernya masing-masing, CC0 atau domain publik: lihat `docs/ASSETS.md`.

@@ -140,6 +140,8 @@ const intro = document.getElementById('intro'), enter = document.getElementById(
 loading.ready('Tarik napas. Tidak ada yang harus diselesaikan di sini.');
 enter.onclick = () => { intro.classList.add('gone'); ambience.start(); renderer.domElement.requestPointerLock(); };
 renderer.domElement.onclick = () => renderer.domElement.requestPointerLock();
+// Kursor terlihat = permainan dijeda: tampilkan daftar tombol sampai pemain mengeklik lagi.
+document.addEventListener('pointerlockchange', () => { document.getElementById('pause').hidden = document.pointerLockElement === renderer.domElement; });
 
 // Alat uji: dipakai tools/qa/shot.mjs.
 window.__qa = {

@@ -43,7 +43,7 @@ Berhenti setelah nomor 9 untuk dinilai pemilik proyek.
 | 7 | Pohon dekat: bagian dalam tajuk hitam | Cabang dalam terlihat | Menunggu dinilai |
 | 8 | Tanah dan semak tepi danau: jarum gugur, akar, kerikil, semak seberang | Tidak datar, tepi seberang tidak gundul | Menunggu dinilai |
 | 9 | Optimasi: GPU di hutan, unduhan 78 MB semula | Hutan 60 fps di 1080p, unduhan di bawah 40 MB | Unduhan tercapai (37 MB). Hutan 50-52 fps, target 60 belum tercapai |
-| 10 | Perluasan keliling danau | Hanya setelah 1-9 disetujui | Belum |
+| 10 | Perluasan keliling danau, lalu video sinematik | Seluruh tepi danau sedetail titik awal | Menunggu aba-aba pemilik proyek |
 
 ## Siklus review
 
