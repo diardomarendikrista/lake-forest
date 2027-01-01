@@ -14,7 +14,7 @@ export const loading = {
     $('bar').style.transform = `scaleX(${this.value})`; $('progress').setAttribute('aria-valuenow', n);
     $('percent').textContent = n + '%'; $('status').textContent = text; $('detail').textContent = detail;
   },
-  download(done, total) { this.value = Math.max(this.value, (done / total) * 0.6); this.draw('Mengunduh alam', `${(done / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} MB`); },
-  fail(message) { if (this.failed) return; this.failed = true; $('intro').classList.add('failed'); $('status').textContent = message; $('detail').textContent = 'Muat ulang halaman untuk mencoba lagi.'; },
+  download(done, total) { this.value = Math.max(this.value, (done / total) * 0.6); this.draw('Downloading', `${(done / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`); },
+  fail(message) { if (this.failed) return; this.failed = true; $('intro').classList.add('failed'); $('status').textContent = message; $('detail').textContent = 'Reload the page to try again.'; },
   ready(text) { this.value = 1; this.draw(text); $('intro').classList.add('ready'); $('enter').hidden = false; $('enter').focus(); },
 };

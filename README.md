@@ -15,10 +15,10 @@ Open http://localhost:3010. You need a recent Chrome or Edge with WebGPU. A fres
 |---|---|
 | W A S D | Walk |
 | Shift | Walk faster |
-| Esc | Release the cursor |
+| Esc | Pause |
 | - and + | Volume |
 | M | Mute |
-| F2 | Statistics panel |
+| F2 | Statistics panel (not shown in the game) |
 
 ## Documentation
 
@@ -46,6 +46,7 @@ python -m venv .venv
 pnpm assets:fetch
 pnpm assets:bake
 node tools/data/fetch_audio.mjs
+.venv/Scripts/python tools/data/bake_steps.py
 pnpm assets:publish
 ```
 

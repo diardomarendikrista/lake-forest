@@ -21,9 +21,12 @@ function assetManifest() {
   };
 }
 
+/** Proses build membuang komentar lisensi, padahal MIT mewajibkannya ikut di setiap salinan. */
+const licenses = () => ({ name: 'licenses', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'third-party-licenses.txt', source: 'three.js\n\n' + fs.readFileSync('node_modules/three/LICENSE', 'utf8') }); } });
+
 // Addon three.js mengimpor 'three'; arahkan ke build WebGPU supaya hanya ada satu salinan three.
 export default defineConfig({
-  plugins: [assetManifest()],
+  plugins: [assetManifest(), licenses()],
   resolve: { alias: [{ find: /^three$/, replacement: 'three/webgpu' }] },
   build: { target: 'esnext', chunkSizeWarningLimit: 3000, copyPublicDir: false },
   server: { port: 3010, strictPort: true, watch: { ignored: ['**/assets-src/**', '**/.venv/**', '**/docs/**'] } },

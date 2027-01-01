@@ -24,25 +24,25 @@ import { bindVolumeKeys } from './audio/volume.js';
 const qa = new URLSearchParams(location.search), say = (t) => loading.fail(t);
 // Galat apa pun saat memuat ditampilkan di layar, bukan hanya di konsol.
 let booted = false;
-addEventListener('unhandledrejection', (e) => { if (!booted) loading.fail(e.reason?.message ?? 'Gagal memuat.'); });
+addEventListener('unhandledrejection', (e) => { if (!booted) loading.fail(e.reason?.message ?? 'Could not load.'); });
 addEventListener('error', (e) => { if (!booted) loading.fail(e.error?.message ?? e.message); });
-if (!navigator.gpu) { say('Browser ini belum mendukung WebGPU. Pakai Chrome atau Edge terbaru.'); throw new Error('no webgpu'); }
+if (!navigator.gpu) { say('This browser does not support WebGPU. Use a recent Chrome or Edge.'); throw new Error('no webgpu'); }
 
 const renderer = new THREE.WebGPURenderer({ antialias: false, reversedDepthBuffer: true });
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = CONFIG.exposure;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 await renderer.init();
-if (!renderer.backend.isWebGPUBackend) { say('WebGPU tidak aktif di perangkat ini.'); throw new Error('webgl fallback'); }
+if (!renderer.backend.isWebGPUBackend) { say('WebGPU is not available on this device.'); throw new Error('webgl fallback'); }
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.12, 16000);
 camera.coordinateSystem = THREE.WebGPUCoordinateSystem; camera._reversedDepth = true;
 const resolution = new AdaptiveResolution((s) => renderer.setPixelRatio(s));
-const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resolution.reset(); };
-addEventListener('resize', resize); resize();
+const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resolution.reset(); if (paused) frame(); };
+let paused = false; addEventListener('resize', resize); resize();
 
 await preloadAll((d, t) => loading.download(d, t));
-await loading.set(0.6, 'Membuka langit');
+await loading.set(0.6, 'Loading sky');
 const hf = await Heightfield.load(), meta = hf.meta, view = { x: meta.view[0], z: meta.view[1], az: meta.viewAz };
 // Mulai tepat di garis air: maju dari titik awal sampai menyentuh danau, lalu mundur sedikit.
 { const a = THREE.MathUtils.degToRad(view.az); let t = -15; while (hf.height(view.x + Math.sin(a) * t, view.z - Math.cos(a) * t) > 0.06 && t < 60) t += 0.25; t -= 0.8; view.x += Math.sin(a) * t; view.z -= Math.cos(a) * t; }
@@ -69,12 +69,12 @@ sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0004; sun.shadow.radius = 2;
 sun.shadow.camera.layers.enable(LAYER.proxy); camera.layers.enable(LAYER.main);
 scene.add(sun, sun.target);
 
-const terrain = await createTerrain(hf, env, view, trail, (f) => loading.set(0.62 + f * 0.1, 'Membentuk pegunungan'));
-await loading.set(0.72, 'Menumbuhkan hutan');
+const terrain = await createTerrain(hf, env, view, trail, (f) => loading.set(0.62 + f * 0.1, 'Loading mountains'));
+await loading.set(0.72, 'Loading forest');
 const forest = await Forest.create(renderer, hf, env);
 // Jalan setapak bebas pohon, dan di depan tiap tempat duduk pandangan ke danau terbuka.
 forest.clear((x, z, o) => { const d = trail.distance(x, z); if (Math.abs(d) < 1.3 + o.B[0] * 0.02) return true; return d < 1 && d > -40 && SEATS.some((g) => Math.abs(((Math.atan2(z - LAKE.z, x - LAKE.x) * 180 / Math.PI - g + 540) % 360) - 180) < 6.5); });
-await loading.set(0.78, 'Menata tepi danau');
+await loading.set(0.78, 'Loading lake');
 const shore = await createShore(hf, env, view, forest, trail);
 { const a = THREE.MathUtils.degToRad(view.az), fx = Math.sin(a), fz = -Math.cos(a); forest.clear((x, z) => { const dx = x - view.x, dz = z - view.z, f = dx * fx + dz * fz, r = Math.abs(dx * -fz + dz * fx); return Math.hypot(dx, dz) < 4.5 || (f > -2 && f < 45 && r < 4 + f * 0.6) || hf.height(x, z) < 0.25; }); }
 const reflection = new PlanarReflection(CONFIG.reflectionScale), water = createWater(env, reflection, forest.wind);
@@ -93,7 +93,7 @@ const settle = () => { forest.update(camera.position, true); shore.userData.sett
 player.place(view.x, view.z, view.az, 0.02); settle();
 const eye = new EyeAdaptation(renderer, CONFIG.exposure, forest);
 const ambience = new Ambience(forest);
-{ let n = 0; await ambience.load(() => loading.set(0.8 + Math.min(0.05, ++n * 0.005), 'Menyiapkan suara')); }
+{ let n = 0; await ambience.load(() => loading.set(0.8 + Math.min(0.05, ++n * 0.005), 'Loading sounds')); }
 player.onStep = (g) => { ambience.step(g); if (g < 0.01) water.userData.ring(camera.position.x, camera.position.z, 0.2); };
 const post = createPost(renderer, scene, camera, { ao: qa.get('ao') !== '0', taa: qa.get('taa') !== '0', bloom: qa.get('bloom') !== '0' });
 
@@ -122,31 +122,42 @@ const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt 
   const groups = new Map();
   scene.traverse((o) => { if (o.isMesh) { const g = groups.get(o.material) ?? []; g.push({ o, mask: o.layers.mask, cull: o.frustumCulled }); groups.set(o.material, g); o.layers.mask = 0; } });
   const list = [...groups.values()], dirs = 8, total = list.length + 1 + dirs; let n = 0;
-  const step = async (text, detail) => {
-    await loading.set(0.85 + (n++ / total) * 0.15, text, detail);
+  const step = async () => {
+    await loading.set(0.85 + (n++ / total) * 0.15, 'Almost ready');
     frame(); frame(); // dua frame: peta bayangan hanya digambar selang satu frame
     await renderer.backend.device.queue.onSubmittedWorkDone();
   };
-  await step('Menyiapkan cahaya', `0 / ${list.length} bahan`);
-  for (const [i, g] of list.entries()) {
+  await step();
+  for (const g of list) {
     g.forEach(({ o, mask }) => { o.layers.mask = mask; o.frustumCulled = false; });
-    await step('Menyiapkan cahaya', `${i + 1} / ${list.length} bahan`);
+    await step();
     g.forEach(({ o, cull }) => { o.frustumCulled = cull; });
   }
   for (let i = 1; i <= dirs; i++) {
     player.place(view.x, view.z, view.az + (i / dirs) * 360, 0.02); forest.update(camera.position, true);
-    await step('Melihat sekeliling');
+    await step();
   }
 }
 releaseAssets(); booted = true;
 lastT = performance.now(); resolution.reset(); renderer.setAnimationLoop(loop);
 
 const intro = document.getElementById('intro'), enter = document.getElementById('enter');
-loading.ready('Tarik napas. Tidak ada yang harus diselesaikan di sini.');
-enter.onclick = () => { intro.classList.add('gone'); ambience.start(); renderer.domElement.requestPointerLock(); };
-renderer.domElement.onclick = () => renderer.domElement.requestPointerLock();
-// Kursor terlihat = permainan dijeda: tampilkan daftar tombol sampai pemain mengeklik lagi.
-document.addEventListener('pointerlockchange', () => { document.getElementById('pause').hidden = document.pointerLockElement === renderer.domElement; });
+loading.ready('A quiet walk around the lake. Best with headphones.');
+enter.onclick = () => { intro.classList.add('gone'); ambience.start(); lock(); };
+renderer.domElement.onclick = () => lock();
+// Sesaat setelah Esc, browser menolak mengunci kursor lagi. Coba ulang sebentar supaya klik pemain tidak terasa hilang.
+async function lock(tries = 6) {
+  try { await renderer.domElement.requestPointerLock(); } catch { if (tries > 1) setTimeout(() => lock(tries - 1), 300); }
+}
+// Esc selalu dipakai browser untuk melepas kursor dan tidak sampai ke halaman, jadi lepasnya kursor itulah tanda jeda.
+// Saat jeda gambar terakhir tetap di layar, tetapi dunia, suara, dan GPU berhenti.
+function pause(on) {
+  if (on === paused || filming) return; paused = on;
+  document.getElementById('pause').hidden = !on; player.keys.clear(); ambience.pause(on);
+  lastT = performance.now(); renderer.setAnimationLoop(on ? null : loop);
+}
+document.addEventListener('pointerlockchange', () => pause(document.pointerLockElement !== renderer.domElement));
+document.addEventListener('visibilitychange', () => { if (document.hidden && ambience.ctx) pause(true); });
 
 // Alat uji: dipakai tools/qa/shot.mjs.
 window.__qa = {

@@ -90,6 +90,7 @@ There is no dynamic global illumination. Light does not bounce from sunlit groun
 | Adaptive resolution | Keeps the frame rate steady on slower GPUs | Softer image under load |
 | Eye adaptation from tree count | No GPU readback | Only reacts to trees, not to actual brightness |
 | Assets on R2, not in git | Small repository, files shared between projects | The site's domain must be in the bucket's CORS rules |
+| Pause follows pointer lock, not the Esc key | Browsers reserve Esc to release the cursor and do not pass it to the page | Losing the cursor for any reason pauses the game |
 | `.terrain` and `.sound` extensions | Internet Download Manager intercepts `.bin` and `.mp3` | Unusual names |
 
 ## Checks
@@ -101,4 +102,5 @@ Run these after a change. Close other 3D applications first, because they distor
 | `node tools/qa/floating.mjs` | Objects touch the ground |
 | `node tools/qa/trunk.mjs` | The camera does not enter tree trunks |
 | `node tools/qa/walk.mjs 0 360 14` | No stutter around the whole lake |
+| `node tools/qa/pause.mjs` | Esc stops movement, sound and rendering; a click resumes |
 | `node tools/qa/play.mjs` | Loading, input and sound work; no console errors |

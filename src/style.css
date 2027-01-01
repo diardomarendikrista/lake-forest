@@ -10,7 +10,7 @@ canvas { display: block; }
 #percent { font-size: 22px; font-variant-numeric: tabular-nums; }
 #detail { min-height: 1.5em; font-size: 14px; font-variant-numeric: tabular-nums; }
 #intro.ready #progress, #intro.ready #percent, #intro.ready #detail, #intro.failed #progress, #intro.failed #percent { display: none; }
-#intro .keys { font-size: 14px; }
+#intro .keys { font-size: 14px; margin-top: 10px; }
 #enter { padding: 10px 34px; font: inherit; color: inherit; background: transparent; border: 1px solid #eef2ec; border-radius: 4px; cursor: pointer; }
 #enter:hover, #enter:focus-visible { background: #eef2ec; color: #0d1512; }
 #stats, #toast, #pause { position: fixed; margin: 0; background: rgb(8 14 12 / .72); border-radius: 4px; pointer-events: none; z-index: 1; }
@@ -20,7 +20,8 @@ canvas { display: block; }
 #pause { left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 20px 28px; text-align: center; }
 #pause p { margin: 0 0 12px; font-size: 20px; }
 .keys dt, .keys dd { margin: 0; }
-#pause .keys { display: grid; grid-template-columns: auto auto; gap: 4px 18px; margin: 0; }
-#pause dt { text-align: right; }
-#pause dd { text-align: left; opacity: .85; }
+#intro .keys, #pause .keys { display: grid; grid-template-columns: auto auto; gap: 4px 18px; }
+#pause .keys { margin: 0; }
+dt { text-align: right; }
+dd { text-align: left; opacity: .85; }
 #pause small { display: block; margin-top: 14px; font-size: 13px; opacity: .6; }

@@ -2,7 +2,7 @@
 export function bindVolumeKeys(ambience) {
   const toast = document.getElementById('toast'); let hide, before = 0.5;
   const set = (v) => {
-    ambience.setVolume(v); toast.textContent = ambience.volume ? `Volume ${Math.round(ambience.volume * 100)}%` : 'Suara mati';
+    ambience.setVolume(v); toast.textContent = ambience.volume ? `Volume ${Math.round(ambience.volume * 100)}%` : 'Muted';
     toast.classList.add('show'); clearTimeout(hide); hide = setTimeout(() => toast.classList.remove('show'), 1200);
   };
   addEventListener('keydown', (e) => {

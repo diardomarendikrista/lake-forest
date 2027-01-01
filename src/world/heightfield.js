@@ -11,7 +11,7 @@ export class Heightfield {
     this.meta = meta;
     const un = (u, m) => { const f = new Float32Array(u.length); for (let i = 0; i < u.length; i++) f[i] = u[i] * m.step + m.min; return f; };
     this.far = { data: un(far, meta.far), ...meta.far };
-    if (far.length !== meta.far.size ** 2) throw new Error('Data elevasi kosong: pengelola unduhan mungkin mencegat berkasnya.');
+    if (far.length !== meta.far.size ** 2) throw new Error('Elevation data is empty. A download manager may have intercepted the file.');
     this.near = { data: un(near, meta.near), ...meta.near };
   }
 

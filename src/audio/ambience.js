@@ -3,8 +3,10 @@ import { assetURL } from '../core/preload.js';
 
 // Jumlah pohon (dibobot jarak) saat angin mulai tertahan, dan saat paling tertahan.
 const SHELTER = [5, 26];
+// Isi langkah-air.sound (tools/data/bake_steps.py): potongan dangkal lalu dalam, masing-masing satu slot.
+const SLOT = 0.9, SHALLOW = 12, DEEP = 6;
 
-/** Suasana: danau + hutan + angin (rekaman lapangan), burung sebagai sumber 3D di pohon, langkah kaki sintetis. */
+/** Suasana: danau + hutan + angin (rekaman lapangan), burung sebagai sumber 3D di pohon, langkah kaki. */
 export class Ambience {
   constructor(forest) { this.forest = forest; this.beds = {}; this.birds = []; this.next = 12; this.t = 0; this.look = 0; this.shelter = 0; this.volume = Number(localStorage.getItem('volume') ?? 0.5); }
 
@@ -12,6 +14,7 @@ export class Ambience {
   async load(onEach) {
     const c = new OfflineAudioContext(2, 1, 48000), get = async (n) => { const b = this._level(await c.decodeAudioData(await (await fetch(assetURL(`audio/${n}.sound`))).arrayBuffer())); await onEach(); return b; };
     this.buffers = {};
+    this.splash = await c.decodeAudioData(await (await fetch(assetURL('audio/langkah-air.sound'))).arrayBuffer());
     const list = await (await fetch(assetURL('audio/burung.json'))).json();
     await Promise.all([...['danau', 'hutan', 'angin'].map(async (k) => { this.buffers[k] = await get(k); this.buffers[k].gain = Math.min(6, this.buffers[k].gain); }), ...list.map(async (n) => { this.birds.push(await get(n)); })]);
   }
@@ -39,6 +42,13 @@ export class Ambience {
   /** Kenyaringan keluaran saat ini dalam dBFS, untuk alat uji. */
   level() { const d = new Float32Array(this.meter.fftSize); this.meter.getFloatTimeDomainData(d); return 10 * Math.log10(d.reduce((s, v) => s + v * v, 0) / d.length + 1e-12); }
 
+  /** Jeda: suara meredup dulu, baru mesin suara dihentikan. */
+  pause(on) {
+    if (!this.ctx) return; const c = this.ctx, g = this.master.gain; clearTimeout(this.sleep);
+    if (on) this.sleep = setTimeout(() => c.suspend(), 600); else c.resume();
+    g.cancelScheduledValues(c.currentTime); g.setTargetAtTime(on ? 0 : this.volume, c.currentTime, on ? 0.12 : 0.3);
+  }
+
   /** Volume utama 0..1, disimpan di browser. */
   setVolume(v) {
     this.volume = Math.min(1, Math.max(0, Math.round(v * 10) / 10)); localStorage.setItem('volume', this.volume);
@@ -59,10 +69,19 @@ export class Ambience {
     play(c.currentTime + 0.05); return out;
   }
 
+  /** Langkah di air: satu potongan acak dari rekaman asli, tidak pernah sama dua kali berturut-turut. */
+  _splash(ground) {
+    if (!this.splash) return; const c = this.ctx, [from, n] = ground < -0.25 ? [SHALLOW, DEEP] : [0, SHALLOW];
+    const k = this.lastStep = from + ((this.lastStep ?? 0) - from + n + 1 + ((Math.random() * (n - 1)) | 0)) % n;
+    const s = new AudioBufferSourceNode(c, { buffer: this.splash, playbackRate: 0.94 + Math.random() * 0.12 }), g = new GainNode(c, { gain: 0.1 + Math.random() * 0.03 });
+    s.connect(g).connect(this.master); s.start(0, k * SLOT, SLOT);
+  }
+
   step(ground) {
-    if (!this.ctx) return; const c = this.ctx, wet = ground < 0.02, n = (c.sampleRate * (wet ? 0.32 : 0.17)) | 0, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    if (!this.ctx) return; if (ground < 0.02) return this._splash(ground);
+    const c = this.ctx, n = (c.sampleRate * 0.17) | 0, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < n; i++) { const t = i / n; d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3) * (Math.random() < 0.35 ? 1 : 0.3) * Math.min(1, t * 24); }
-    const s = new AudioBufferSourceNode(c, { buffer: b, playbackRate: 0.85 + Math.random() * 0.3 }), f = new BiquadFilterNode(c, { type: 'bandpass', frequency: wet ? 900 : ground < 0.3 ? 2100 : 620, Q: 0.6 }), g = new GainNode(c, { gain: wet ? 0.07 : 0.04 });
+    const s = new AudioBufferSourceNode(c, { buffer: b, playbackRate: 0.85 + Math.random() * 0.3 }), f = new BiquadFilterNode(c, { type: 'bandpass', frequency: ground < 0.3 ? 2100 : 620, Q: 0.6 }), g = new GainNode(c, { gain: 0.04 });
     s.connect(f).connect(g).connect(this.master); s.start();
   }
 

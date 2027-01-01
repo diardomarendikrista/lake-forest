@@ -14,12 +14,12 @@ export async function preloadAll(onProgress) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const parts = [], reader = r.body?.getReader();
         for (let c; reader && !(c = await reader.read()).done;) { parts.push(c.value); got += c.value.length; done += c.value.length; onProgress(done, total); }
-        if (got !== size) throw new Error(`terima ${got} dari ${size} byte`);
+        if (got !== size) throw new Error(`received ${got} of ${size} bytes`);
         urls.set(name, URL.createObjectURL(new Blob(parts, { type: r.headers.get('content-type') ?? '' })));
         return;
       } catch (e) {
         done -= got;
-        if (attempt === 3) throw new Error(`Gagal mengunduh ${name} (${e.message}).`);
+        if (attempt === 3) throw new Error(`Could not download ${name} (${e.message}).`);
       }
     }
   };
@@ -29,7 +29,7 @@ export async function preloadAll(onProgress) {
 /** Alamat aset yang sudah ada di memori. */
 export function assetURL(name) {
   const u = urls.get(name);
-  if (!u) throw new Error('Aset belum dimuat: ' + name);
+  if (!u) throw new Error('Asset not loaded: ' + name);
   return u;
 }
 

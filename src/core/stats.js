@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 
-const MB = (b) => (b / 1048576).toFixed(0) + ' MB', num = (n) => Math.round(n).toLocaleString('id-ID');
+const MB = (b) => (b / 1048576).toFixed(0) + ' MB', num = (n) => Math.round(n).toLocaleString('en-US');
 
 /**
  * Panel statistik, dibuka dengan F2. Saat tertutup tidak ada pengukuran sama sekali.
@@ -17,7 +17,7 @@ export class StatsPanel {
   toggle() {
     this.on = !this.on; this.el.hidden = !this.on; this.frames.length = 0; this.since = 0; this.gpu = null;
     this.renderer.info.autoReset = !this.on; // satu frame terdiri dari beberapa render; jumlahkan semuanya
-    if (this.on) this.el.textContent = 'Mengukur…';
+    if (this.on) this.el.textContent = 'Measuring…';
   }
 
   /** Bungkus satu frame. `dt` dalam detik, tidak dipotong. */
@@ -35,17 +35,17 @@ export class StatsPanel {
     const { info, domElement: d } = this.renderer, f = [...this.frames].sort((a, b) => a - b), mean = f.reduce((a, b) => a + b, 0) / f.length, m = info.memory, r = info.render, s = this.forest.stats, p = this.camera.position;
     const e = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ'), deg = THREE.MathUtils.radToDeg;
     const rows = [
-      ['FPS', `${(1000 / mean).toFixed(0)}  (${mean.toFixed(1)} ms, terburuk ${f.at(-1).toFixed(1)} ms)`],
-      ['CPU / GPU', `${this.cpu.toFixed(1)} ms / ${this.gpu === null ? 'tidak tersedia' : this.gpu.toFixed(1) + ' ms'}`],
-      ['Draw call', `${num(r.drawCalls)}  (${r.frameCalls} tahap render)`],
-      ['Segitiga', num(r.triangles)],
-      ['Geometri', num(m.geometries)],
-      ['Tekstur', `${num(m.textures)}  (${MB(m.texturesSize)})`],
-      ['Program', num(m.programs)],
-      ['Memori GPU', MB(m.total)],
-      ['Resolusi', `${d.width} x ${d.height}  (skala ${this.resolution.scale.toFixed(2)})`],
-      ['Pohon', `dekat ${num(s.full)} + ${num(s.clear)}, sedang ${num(s.mid)}, impostor ${num(s.impostorNear)} dari ${num(s.total)}`],
-      ['Posisi', `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  arah ${((-deg(e.y) % 360 + 360) % 360).toFixed(0)}°, tunduk ${deg(e.x).toFixed(0)}°`],
+      ['FPS', `${(1000 / mean).toFixed(0)}  (${mean.toFixed(1)} ms, worst ${f.at(-1).toFixed(1)} ms)`],
+      ['CPU / GPU', `${this.cpu.toFixed(1)} ms / ${this.gpu === null ? 'not available' : this.gpu.toFixed(1) + ' ms'}`],
+      ['Draw calls', `${num(r.drawCalls)}  (${r.frameCalls} render passes)`],
+      ['Triangles', num(r.triangles)],
+      ['Geometries', num(m.geometries)],
+      ['Textures', `${num(m.textures)}  (${MB(m.texturesSize)})`],
+      ['Programs', num(m.programs)],
+      ['GPU memory', MB(m.total)],
+      ['Resolution', `${d.width} x ${d.height}  (scale ${this.resolution.scale.toFixed(2)})`],
+      ['Trees', `near ${num(s.full)} + ${num(s.clear)}, mid ${num(s.mid)}, impostor ${num(s.impostorNear)} of ${num(s.total)}`],
+      ['Position', `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}  heading ${((-deg(e.y) % 360 + 360) % 360).toFixed(0)}°, pitch ${deg(e.x).toFixed(0)}°`],
     ];
     this.el.textContent = rows.map(([k, v]) => k.padEnd(12) + v).join('\n');
   }
