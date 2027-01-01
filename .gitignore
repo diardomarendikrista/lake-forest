@@ -1,0 +1,10 @@
+node_modules/
+dist/
+assets-src/
+.venv/
+# Aset ada di R2 (lihat assets.json), screenshot putaran hanya lokal
+public/assets/
+docs/reviews/
+# Proyek ini memakai pnpm
+package-lock.json
+__pycache__/

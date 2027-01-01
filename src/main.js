@@ -1,0 +1,167 @@
+import * as THREE from 'three/webgpu';
+import { equirectUV, positionWorldDirection, texture, vec3, vec4 } from 'three/tsl';
+import { CONFIG } from './config.js';
+import { loading } from './core/loadingScreen.js';
+import { preloadAll, releaseAssets } from './core/preload.js';
+import { loadHDR, loadJSON, loadTexture } from './core/assets.js';
+import { PlanarReflection } from './core/reflection.js';
+import { createPost } from './core/post.js';
+import { createEnvironment } from './materials/environment.js';
+import { Heightfield } from './world/heightfield.js';
+import { createTerrain } from './world/terrain.js';
+import { createWater } from './world/water.js';
+import { createShore } from './world/shore.js';
+import { scanFloating } from './world/seat.js';
+import { Forest, LAYER } from './world/forest.js';
+import { Player } from './player/controls.js';
+import { Ambience } from './audio/ambience.js';
+import { AdaptiveResolution } from './core/resolution.js';
+import { StatsPanel } from './core/stats.js';
+import { bindVolumeKeys } from './audio/volume.js';
+
+const qa = new URLSearchParams(location.search), say = (t) => loading.fail(t);
+// Galat apa pun saat memuat ditampilkan di layar, bukan hanya di konsol.
+let booted = false;
+addEventListener('unhandledrejection', (e) => { if (!booted) loading.fail(e.reason?.message ?? 'Gagal memuat.'); });
+addEventListener('error', (e) => { if (!booted) loading.fail(e.error?.message ?? e.message); });
+if (!navigator.gpu) { say('Browser ini belum mendukung WebGPU. Pakai Chrome atau Edge terbaru.'); throw new Error('no webgpu'); }
+
+const renderer = new THREE.WebGPURenderer({ antialias: false, reversedDepthBuffer: true });
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = CONFIG.exposure;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+await renderer.init();
+if (!renderer.backend.isWebGPUBackend) { say('WebGPU tidak aktif di perangkat ini.'); throw new Error('webgl fallback'); }
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(CONFIG.fov, 1, 0.12, 16000);
+camera.coordinateSystem = THREE.WebGPUCoordinateSystem; camera._reversedDepth = true;
+const resolution = new AdaptiveResolution((s) => renderer.setPixelRatio(s));
+const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); resolution.reset(); };
+addEventListener('resize', resize); resize();
+
+await preloadAll((d, t) => loading.download(d, t));
+await loading.set(0.6, 'Membuka langit');
+const hf = await Heightfield.load(), meta = hf.meta, view = { x: meta.view[0], z: meta.view[1], az: meta.viewAz };
+// Mulai tepat di garis air: maju dari titik awal sampai menyentuh danau, lalu mundur sedikit.
+{ const a = THREE.MathUtils.degToRad(view.az); let t = -15; while (hf.height(view.x + Math.sin(a) * t, view.z - Math.cos(a) * t) > 0.06 && t < 60) t += 0.25; t -= 0.8; view.x += Math.sin(a) * t; view.z -= Math.cos(a) * t; }
+
+const [lightFar, sky, skyEnv, skyInfo] = await Promise.all([loadTexture('terrain/light_far.png', { srgb: false, repeat: false, flipY: false }), loadHDR('sky/sky_4k.hdr'), loadHDR('sky/sky_1k.hdr'), loadJSON('sky/sky.json')]);
+const env = createEnvironment({ lightFar, farHalf: hf.far.half, sunDir: meta.sun });
+scene.fogNode = env.atmosphere;
+
+// Putar langit supaya matahari di foto langit searah dengan cahaya matahari.
+const dirFromU = (u) => (u - 0.5) * Math.PI * 2, sunAng = Math.atan2(meta.sun[2], meta.sun[0]), rot = sunAng - dirFromU(skyInfo.sunU);
+{
+  const d = positionWorldDirection, c = Math.cos(-rot), s = Math.sin(-rot);
+  const r = vec3(d.x.mul(c).sub(d.z.mul(s)), d.y.max(0.004), d.x.mul(s).add(d.z.mul(c)));
+  scene.backgroundNode = vec4(texture(sky, equirectUV(r)).level(0).rgb.mul(1.2), 1);
+}
+scene.environment = skyEnv; scene.environmentIntensity = CONFIG.envIntensity; scene.environmentRotation.y = rot;
+
+const sun = new THREE.DirectionalLight(0xffffff, 1), sunV = new THREE.Vector3(...meta.sun);
+sun.colorNode = env.sunCol.mul(env.farLight().r);
+sun.castShadow = true; sun.shadow.mapSize.set(CONFIG.shadow.size, CONFIG.shadow.size);
+Object.assign(sun.shadow.camera, { left: -CONFIG.shadow.half, right: CONFIG.shadow.half, top: CONFIG.shadow.half, bottom: -CONFIG.shadow.half, near: 1, far: 320 });
+sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0004; sun.shadow.radius = 2;
+sun.shadow.camera.layers.enable(LAYER.proxy); camera.layers.enable(LAYER.main);
+scene.add(sun, sun.target);
+
+const terrain = await createTerrain(hf, env, view, (f) => loading.set(0.62 + f * 0.1, 'Membentuk pegunungan'));
+await loading.set(0.72, 'Menumbuhkan hutan');
+const forest = await Forest.create(renderer, hf, env);
+await loading.set(0.78, 'Menata tepi danau');
+const shore = await createShore(hf, env, view, forest);
+{ const a = THREE.MathUtils.degToRad(view.az), fx = Math.sin(a), fz = -Math.cos(a); forest.clear((x, z) => { const dx = x - view.x, dz = z - view.z, f = dx * fx + dz * fz, r = Math.abs(dx * -fz + dz * fx); return Math.hypot(dx, dz) < 4.5 || (f > -2 && f < 45 && r < 5 + f * 0.9) || hf.height(x, z) < 0.25; }); }
+const reflection = new PlanarReflection(CONFIG.reflectionScale), water = createWater(env, reflection);
+scene.add(terrain, forest.group, shore, water);
+// Urutan gambar dari dekat ke jauh: pohon dekat, benda tepi danau, pohon jauh, lalu tanah dan gunung.
+// Piksel tanah yang tertutup pohon tidak ikut dihitung. Semua mesh berpusat di (0,0,0), jadi three tidak bisa mengurutkannya sendiri.
+forest.group.children.forEach((m) => { m.renderOrder = -2; });
+forest.meshes.forEach((l, i) => l.forEach((m) => m.order(-6 + i)));
+shore.children.forEach((m) => { m.renderOrder = -5.5; });
+reflection.camera.layers.enable(LAYER.proxy);
+reflection.hidden.push(water);
+for (let x = -205; x <= 165; x += 8) for (let z = -205; z <= 165; z += 8) if (hf.height(x, z) < 0.1) reflection.cells.push([x, z]);
+
+const player = new Player(camera, renderer.domElement, hf, shore.userData.colliders, forest);
+player.place(view.x, view.z, view.az, 0.02); forest.update(camera.position, true);
+const ambience = new Ambience(forest);
+{ let n = 0; await ambience.load(() => loading.set(0.8 + Math.min(0.05, ++n * 0.005), 'Menyiapkan suara')); }
+ player.onStep = (g) => ambience.step(g);
+const post = createPost(renderer, scene, camera, { ao: qa.get('ao') !== '0', taa: qa.get('taa') !== '0', bloom: qa.get('bloom') !== '0' });
+
+const snap = (2 * CONFIG.shadow.half) / CONFIG.shadow.size * 8, L = new THREE.Vector3();
+function frame() {
+  sun.shadow.needsUpdate = tick++ % 2 === 0; // matahari diam: bayangan cukup diperbarui selang satu frame
+  forest.update(camera.position);
+  // Geser peta bayangan per langkah tetap supaya tepi bayangan tidak bergetar.
+  const f = camera.getWorldDirection(L).multiplyScalar(28);
+  sun.target.position.set(Math.round((camera.position.x + f.x) / snap) * snap, 2, Math.round((camera.position.z + f.z) / snap) * snap);
+  sun.position.copy(sun.target.position).addScaledVector(sunV, 150); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
+  if (!off.has('pantulan') && reflection.seen(camera)) reflection.render(renderer, scene, camera);
+  post.render();
+}
+sun.shadow.autoUpdate = false; let tick = 0;
+const off = new Set((qa.get('off') ?? '').split(',')); // matikan bagian untuk mengukur bebannya
+const stats = new StatsPanel(renderer, { resolution, camera, forest, view }); bindVolumeKeys(ambience);
+let lastT = performance.now();
+const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt = Math.min(0.05, real); lastT = t; player.update(dt); ambience.update(dt, camera, hf); resolution.update(dt); stats.run(frame, real); };
+
+// Pemanasan: gambar sungguhan ke segala arah supaya semua shader dan tekstur sudah di GPU sebelum pemain masuk.
+// Material dimunculkan satu per satu (lewat layer) supaya kompilasi shader terbagi dan bilah progres terus bergerak.
+{
+  const groups = new Map();
+  scene.traverse((o) => { if (o.isMesh) { const g = groups.get(o.material) ?? []; g.push({ o, mask: o.layers.mask, cull: o.frustumCulled }); groups.set(o.material, g); o.layers.mask = 0; } });
+  const list = [...groups.values()], dirs = 8, total = list.length + 1 + dirs; let n = 0;
+  const step = async (text, detail) => {
+    await loading.set(0.85 + (n++ / total) * 0.15, text, detail);
+    frame(); frame(); // dua frame: peta bayangan hanya digambar selang satu frame
+    await renderer.backend.device.queue.onSubmittedWorkDone();
+  };
+  await step('Menyiapkan cahaya', `0 / ${list.length} bahan`);
+  for (const [i, g] of list.entries()) {
+    g.forEach(({ o, mask }) => { o.layers.mask = mask; o.frustumCulled = false; });
+    await step('Menyiapkan cahaya', `${i + 1} / ${list.length} bahan`);
+    g.forEach(({ o, cull }) => { o.frustumCulled = cull; });
+  }
+  for (let i = 1; i <= dirs; i++) {
+    player.place(view.x, view.z, view.az + (i / dirs) * 360, 0.02); forest.update(camera.position, true);
+    await step('Melihat sekeliling');
+  }
+}
+releaseAssets(); booted = true;
+lastT = performance.now(); resolution.reset(); renderer.setAnimationLoop(loop);
+
+const intro = document.getElementById('intro'), enter = document.getElementById('enter');
+loading.ready('Tarik napas. Tidak ada yang harus diselesaikan di sini.');
+enter.onclick = () => { intro.classList.add('gone'); ambience.start(); renderer.domElement.requestPointerLock(); };
+renderer.domElement.onclick = () => renderer.domElement.requestPointerLock();
+
+// Alat uji: dipakai tools/qa/shot.mjs.
+window.__qa = {
+  trees: () => forest.near.filter((t) => t.B[0] > 13).map((t) => [t.x, t.z, t.B[0], t.B[1]]), go: (x, z, az) => player.place(x, z, az), 
+  floating: () => scanFloating(shore, (x, z) => hf.height(x, z)),
+  panel: () => { stats.toggle(); }, resume: () => { lastT = performance.now(); renderer.setAnimationLoop(loop); },
+  audio: () => ({ beds: Object.keys(ambience.beds), birds: ambience.birds.length, state: ambience.ctx?.state }), scale: () => resolution.scale, camera,
+  stats: () => ({ forest: forest.stats, shore: shore.userData.stats, view }),
+  async pose(right, fwd, yawOff = 0, pitch = 0.02, up = 0) {
+    intro.style.display = 'none'; const a = THREE.MathUtils.degToRad(view.az), fx = Math.sin(a), fz = -Math.cos(a);
+    renderer.setAnimationLoop(null);
+    player.place(view.x - fz * right + fx * fwd, view.z + fx * right + fz * fwd, view.az + yawOff, pitch); camera.position.y += up; camera.updateMatrixWorld(); forest.update(camera.position, true);
+  },
+  toggle(list) {
+    off.clear(); list.forEach((k) => off.add(k));
+    const on = (k) => !off.has(k);
+    sun.castShadow = on('bayangan'); shore.visible = on('tepi'); shore.children.forEach((m) => { m.visible = on(m.name); }); terrain.visible = on('terrain'); water.visible = on('air');
+    forest.meshes.forEach((l, i) => l.forEach((m) => m.show(on('pohon' + i)))); forest.group.children.filter((m) => m.material === forest.impostor).forEach((m) => { m.visible = on('impostor'); });
+  },
+  zoom(f) { camera.fov = f; camera.updateProjectionMatrix(); },
+  measure(n = 90, warm = 40) {
+    const timer = new THREE.GPUTimer(renderer), g = [], c = []; let i = 0, fl = 0, t0;
+    return new Promise((res, rej) => renderer.setAnimationLoop(() => {
+      if (fl >= 3 || i >= warm + n) return; const m = i++ >= warm, last = i === warm + n; if (i === warm + 1) t0 = performance.now();
+      fl++; timer.begin(); const a = performance.now(); frame(); const d = performance.now() - a;
+      timer.end().then((r) => { fl--; if (m && r) { g.push(r.delta); c.push(d); } if (last) { const wall = (performance.now() - t0) / n; renderer.setAnimationLoop(() => frame()); g.sort((x, y) => x - y); c.sort((x, y) => x - y); res({ gpu: +g[g.length >> 1]?.toFixed(2), p95: +g[(g.length * 0.95) | 0]?.toFixed(2), cpu: +c[c.length >> 1]?.toFixed(2), fps: Math.round(1000 / wall) }); } }, rej);
+    }));
+  },
+};
