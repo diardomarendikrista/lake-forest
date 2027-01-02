@@ -2,6 +2,12 @@
 
 A quiet mountain lake to walk around and relax in, running in the browser. Built with three.js r188, WebGPU and TSL.
 
+![Mountain lake with granite peaks and water reflection](docs/reference/awal.jpg)
+
+| | |
+|---|---|
+| ![Sunlit forest trail among tall conifers](docs/reference/hutan.jpg) | ![Granite cliffs beside the lake trail](docs/reference/tebing.jpg) |
+
 ## Run it
 
 ```
