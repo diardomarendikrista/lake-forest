@@ -32,7 +32,7 @@ export class Forest {
   static async create(renderer, hf, env) {
     const f0 = hf.meta;
     const [twig, buf, bough, barkD, barkN, pineTwig, pineBough] = await Promise.all([loadAlphaTexture('foliage/twig.webp', 0.4), loadPacked('terrain/trees.terrain', f0.trees), loadAlphaTexture('foliage/bough.webp', 0.42), loadTexture('textures/pine_bark_diff.webp'), loadTexture('textures/pine_bark_nor.webp', { srgb: false }), loadAlphaTexture('foliage/pine_twig.webp', 0.4), loadAlphaTexture('foliage/pine_bough.webp', 0.42)]);
-    const f = new Forest(); f.hf = hf; f.env = env; f.group = new THREE.Group(); f.wind = uniform(1);
+    const f = new Forest(); f.hf = hf; f.env = env; f.group = new THREE.Group(); f.wind = uniform(1); f.lodScale = 1;
     f.twig = [twig, pineTwig]; f.leaf = []; f.leafNear = []; [bough, pineBough].forEach((b, i) => f._materials(b, barkD, barkN, i)); f._geometry(); await f._bake(renderer); f._place(buf);
     return f;
   }
@@ -264,14 +264,17 @@ export class Forest {
     }
   }
 
+  setLodScale(s, p) { this.lodScale = s; if (p) this.update(p, true); }
+
   update(p, force) {
     if (!force && this.last && Math.hypot(p.x - this.last.x, p.z - this.last.z) < CONFIG.lod.moveStep) return;
     this.last = { x: p.x, z: p.z };
-    const b = [0, 1, 2, 3].map(() => VARIANTS.map(() => [])), imp = [], R = CONFIG.lod;
+    const b = [0, 1, 2, 3].map(() => VARIANTS.map(() => [])), imp = [], R = CONFIG.lod, sc = this.lodScale;
+    const rFull = R.full * sc, rClear = R.clear * sc, rShadow = R.shadow * sc, rMid = R.mid * sc;
     for (const o of this.near) {
       const d = Math.hypot(o.x - p.x, o.z - p.z);
       const k = o.B[0] < 5 ? 1.9 : 1; // pohon kecil turun LOD lebih cepat
-      if (d * k < R.full) b[0][o.v].push(o); else if (d * k < R.clear) b[3][o.v].push(o); else if (d * k < R.shadow) b[1][o.v].push(o); else if (d * k < R.mid) b[2][o.v].push(o); else imp.push(o);
+      if (d * k < rFull) b[0][o.v].push(o); else if (d * k < rClear) b[3][o.v].push(o); else if (d * k < rShadow) b[1][o.v].push(o); else if (d * k < rMid) b[2][o.v].push(o); else imp.push(o);
     }
     // Urut dari dekat ke jauh: piksel tertutup dibuang lebih awal.
     for (const l of b) for (const q of l) { for (const o of q) o.d = (o.x - p.x) ** 2 + (o.z - p.z) ** 2; q.sort((m, n) => m.d - n.d); }

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { CONFIG } from './config.js';
+import { CONFIG, QUALITY } from './config.js';
 import { loading } from './core/loadingScreen.js';
 import { preloadAll, releaseAssets } from './core/preload.js';
 import { compileInBackground, uploadTextures } from './core/warmup.js';
@@ -16,6 +16,8 @@ import { LAKE, Trail } from './world/trail.js';
 import { scanFloating } from './world/seat.js';
 import { Forest, LAYER } from './world/forest.js';
 import { Player } from './player/controls.js';
+import { TouchControls } from './player/touch.js';
+import { isTouchDevice, loadQuality, saveQuality, LowFpsGuard } from './core/quality.js';
 import { Ambience } from './audio/ambience.js';
 import { AdaptiveResolution } from './core/resolution.js';
 import { EyeAdaptation } from './core/eyeAdaptation.js';
@@ -23,6 +25,8 @@ import { StatsPanel } from './core/stats.js';
 import { bindVolumeKeys } from './audio/volume.js';
 
 const qa = new URLSearchParams(location.search), say = (t) => loading.fail(t);
+const touch = isTouchDevice();
+if (touch) document.body.classList.add('touch');
 // Galat apa pun saat memuat ditampilkan di layar, bukan hanya di konsol.
 let booted = false;
 addEventListener('unhandledrejection', (e) => { if (!booted) loading.fail(e.reason?.message ?? 'Could not load.'); });
@@ -93,26 +97,76 @@ const eye = new EyeAdaptation(renderer, CONFIG.exposure, forest);
 const ambience = new Ambience(forest);
 { let n = 0; await ambience.load(() => loading.set(0.8 + Math.min(0.05, ++n * 0.005), 'Loading sounds')); }
 player.onStep = (g) => { ambience.step(g); if (g < 0.01) water.userData.ring(camera.position.x, camera.position.z, 0.2); };
-const post = createPost(renderer, scene, camera, { ao: qa.get('ao') !== '0', taa: qa.get('taa') !== '0', bloom: qa.get('bloom') !== '0' });
+const postOpts = (name) => {
+  const q = QUALITY[name];
+  return { ao: qa.get('ao') !== '0' && q.ao, taa: qa.get('taa') !== '0' && q.taa, bloom: qa.get('bloom') !== '0' && q.bloom };
+};
+const initialQuality = (qa.get('quality') && qa.get('quality') in QUALITY) ? qa.get('quality') : loadQuality();
+let quality = initialQuality, postCfg = postOpts(quality);
+let post = createPost(renderer, scene, camera, postCfg);
 
-const snap = (2 * CONFIG.shadow.half) / CONFIG.shadow.size * 8, L = new THREE.Vector3();
+const L = new THREE.Vector3();
 function frame() {
-  sun.shadow.needsUpdate = tick++ % 2 === 0 || filming; // matahari diam: bayangan cukup diperbarui selang satu frame
+  if (tick++ % 2 === 0 || filming) sun.shadow.needsUpdate = true; // matahari diam: bayangan cukup diperbarui selang satu frame
   forest.update(camera.position);
   // Geser peta bayangan per langkah tetap supaya tepi bayangan tidak bergetar.
+  const snap = (2 * CONFIG.shadow.half) / sun.shadow.mapSize.x * 8;
   const f = camera.getWorldDirection(L).multiplyScalar(28);
   sun.target.position.set(Math.round((camera.position.x + f.x) / snap) * snap, 2, Math.round((camera.position.z + f.z) / snap) * snap);
   sun.position.copy(sun.target.position).addScaledVector(sunV, 150); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
   // Di dalam hutan yang rapat air hanya terlihat di sela pohon: pantulan bergantian dengan peta bayangan, satu frame satu.
-  const skip = !filming && eye.goal > 1.45 && tick % 2 === 1;
-  if (!off.has('pantulan') && !skip && reflection.seen(camera)) reflection.render(renderer, scene, camera);
+  const skip = !filming && !paused && eye.goal > 1.45 && tick % 2 === 1;
+  if (!off.has('pantulan') && reflection.scale > 0 && !skip && reflection.seen(camera)) reflection.render(renderer, scene, camera);
   post.render();
 }
-sun.shadow.autoUpdate = false; let tick = 0, filming = false;
+sun.shadow.autoUpdate = false; let tick = 0, filming = false, started = false, pendingQuality = null;
 const off = new Set((qa.get('off') ?? '').split(',')); // matikan bagian untuk mengukur bebannya
 const stats = new StatsPanel(renderer, { resolution, camera, forest, view }); bindVolumeKeys(ambience);
+const touchControls = touch ? new TouchControls(player) : null;
+const fpsGuard = new LowFpsGuard();
+const toastEl = document.getElementById('toast'), fpsNotice = document.getElementById('fps-notice'), fpsText = document.getElementById('fps-text'), fpsSwitch = document.getElementById('fps-switch'), fpsDismiss = document.getElementById('fps-dismiss');
+let toastTimer;
+const showToast = (msg) => { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400); };
+const hideFpsNotice = () => { pendingQuality = null; fpsNotice.hidden = true; };
+const showFpsNotice = (target) => { pendingQuality = target; fpsText.textContent = `Low frame rate. Switch to ${QUALITY[target].label}?`; fpsSwitch.textContent = touch ? 'Switch' : 'Switch (L)'; fpsDismiss.textContent = touch ? 'Dismiss' : 'Dismiss (X)'; fpsNotice.hidden = false; };
+const syncQualityButtons = () => { document.querySelectorAll('#quality-seg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.quality === quality)); };
+
+function applyQuality(name, { save = true, toast = false, redraw = true } = {}) {
+  if (!(name in QUALITY)) return;
+  const q = QUALITY[name];
+  quality = name;
+  if (save) saveQuality(name);
+  reflection.scale = q.reflectionScale;
+  water.userData.setReflection(q.reflectionScale > 0);
+  resolution.configure(q.maxPixels, q.minScale);
+  forest.setLodScale(q.lodScale, camera.position);
+  if (sun.shadow.mapSize.x !== q.shadowSize) {
+    sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+    sun.shadow.needsUpdate = true;
+  }
+  const nextPost = postOpts(name);
+  if (nextPost.ao !== postCfg.ao || nextPost.taa !== postCfg.taa || nextPost.bloom !== postCfg.bloom) {
+    post.dispose?.();
+    postCfg = nextPost;
+    post = createPost(renderer, scene, camera, postCfg);
+  }
+  fpsGuard.resetTier();
+  hideFpsNotice();
+  syncQualityButtons();
+  if (toast) showToast(`Quality: ${q.label}`);
+  if (redraw && paused) frame();
+}
+applyQuality(initialQuality, { save: false, redraw: false });
+
 let lastT = performance.now(); const H = (x, z) => hf.height(x, z);
-const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt = Math.min(0.05, real); lastT = t; player.update(dt); shore.userData.update(camera.position); terrain.userData.update(camera.position); eye.update(dt, camera); ambience.update(dt, camera, hf); water.userData.update(dt, camera, H); resolution.update(dt); stats.run(frame, real); };
+const loop = () => {
+  const t = performance.now(), real = (t - lastT) / 1000, dt = Math.min(0.05, real); lastT = t;
+  player.update(dt); shore.userData.update(camera.position); terrain.userData.update(camera.position);
+  eye.update(dt, camera); ambience.update(dt, camera, hf); water.userData.update(dt, camera, H); resolution.update(dt);
+  stats.run(frame, real);
+  const suggest = fpsGuard.update(real, { quality, ignore: !started || paused || filming || document.hidden });
+  if (suggest) showFpsNotice(suggest);
+};
 
 // Pemanasan: gambar sungguhan ke segala arah supaya semua shader dan tekstur sudah di GPU sebelum pemain masuk.
 // Material dimunculkan satu per satu (lewat layer) supaya kompilasi shader terbagi dan bilah progres terus bergerak.
@@ -144,9 +198,42 @@ releaseAssets(); booted = true;
 lastT = performance.now(); resolution.reset(); renderer.setAnimationLoop(loop);
 
 const intro = document.getElementById('intro'), enter = document.getElementById('enter');
+const soundBtn = document.getElementById('sound-toggle'), settingsBtn = document.getElementById('settings-btn'), fsBtn = document.getElementById('fs-btn'), resumeBtn = document.getElementById('resume');
+let lastVolume = ambience.volume || 0.5;
+const syncSoundBtn = () => { if (!soundBtn) return; const on = ambience.volume > 0; soundBtn.textContent = on ? 'On' : 'Off'; soundBtn.classList.toggle('active', on); };
+const canFullscreen = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+const syncFsBtn = () => {
+  if (!fsBtn) return;
+  fsBtn.hidden = !canFullscreen;
+  const active = !!document.fullscreenElement;
+  fsBtn.classList.toggle('active', active);
+  fsBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
+};
+syncSoundBtn(); syncQualityButtons(); syncFsBtn();
+
 loading.ready('A quiet walk around the lake. Best with headphones.');
-enter.onclick = () => { intro.classList.add('gone'); ambience.start(); lock(); };
-renderer.domElement.onclick = () => lock();
+enter.onclick = () => { started = true; intro.classList.add('gone'); ambience.start(); fpsGuard.reset(); if (touch) touchControls.setEnabled(true); else lock(); };
+renderer.domElement.onclick = () => { if (!started) return; if (touch) { if (paused) pause(false); } else lock(); };
+if (settingsBtn) settingsBtn.onclick = (e) => { e.stopPropagation(); pause(true); };
+if (fsBtn) fsBtn.onclick = async (e) => {
+  e.stopPropagation();
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { /* abaikan bila ditolak browser */ }
+  syncFsBtn();
+};
+document.addEventListener('fullscreenchange', syncFsBtn);
+if (resumeBtn) resumeBtn.onclick = (e) => { e.stopPropagation(); pause(false); };
+if (soundBtn) soundBtn.onclick = (e) => { e.stopPropagation(); if (ambience.volume > 0) { lastVolume = ambience.volume; ambience.setVolume(0); } else ambience.setVolume(lastVolume); syncSoundBtn(); };
+document.querySelectorAll('#quality-seg .seg-btn').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); applyQuality(b.dataset.quality, { save: true, toast: true }); }; });
+fpsSwitch.onclick = (e) => { e.stopPropagation(); if (pendingQuality) applyQuality(pendingQuality, { save: true, toast: true }); };
+fpsDismiss.onclick = (e) => { e.stopPropagation(); fpsGuard.dismiss(); hideFpsNotice(); };
+addEventListener('keydown', (e) => {
+  if (!pendingQuality || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'KeyL') applyQuality(pendingQuality, { save: true, toast: true });
+  else if (e.code === 'KeyX') { fpsGuard.dismiss(); hideFpsNotice(); }
+});
 // Sesaat setelah Esc, browser menolak mengunci kursor lagi. Coba ulang sebentar supaya klik pemain tidak terasa hilang.
 async function lock(tries = 6) {
   try { await renderer.domElement.requestPointerLock(); } catch { if (tries > 1) setTimeout(() => lock(tries - 1), 300); }
@@ -155,11 +242,13 @@ async function lock(tries = 6) {
 // Saat jeda gambar terakhir tetap di layar, tetapi dunia, suara, dan GPU berhenti.
 function pause(on) {
   if (on === paused || filming) return; paused = on;
-  document.getElementById('pause').hidden = !on; player.keys.clear(); ambience.pause(on);
+  document.getElementById('pause').hidden = !on; player.resetInput(); ambience.pause(on);
+  if (touch) touchControls.setEnabled(!on && started);
+  if (on) { hideFpsNotice(); syncSoundBtn(); } else fpsGuard.reset(3);
   lastT = performance.now(); renderer.setAnimationLoop(on ? null : loop);
 }
-document.addEventListener('pointerlockchange', () => pause(document.pointerLockElement !== renderer.domElement));
-document.addEventListener('visibilitychange', () => { if (document.hidden && ambience.ctx) pause(true); });
+document.addEventListener('pointerlockchange', () => { if (!touch) pause(document.pointerLockElement !== renderer.domElement); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && started) pause(true); });
 
 // Alat uji: dipakai tools/qa/shot.mjs.
 window.__qa = {
@@ -188,6 +277,8 @@ window.__qa = {
     forest.meshes.forEach((l, i) => l.forEach((m) => m.show(on('pohon' + i)))); forest.group.children.filter((m) => m.material === forest.impostor).forEach((m) => { m.visible = on('impostor'); });
   },
   zoom(f) { camera.fov = f; camera.updateProjectionMatrix(); },
+  quality: (q) => applyQuality(q, { save: false, redraw: true }),
+  getQuality: () => quality,
   measure(n = 90, warm = 40) {
     const timer = new THREE.GPUTimer(renderer), g = [], c = []; let i = 0, fl = 0, t0;
     return new Promise((res, rej) => renderer.setAnimationLoop(() => {

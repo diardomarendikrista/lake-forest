@@ -5,14 +5,24 @@ import { CONFIG } from '../config.js';
 export class Player {
   constructor(camera, dom, hf, colliders, forest) {
     Object.assign(this, { camera, dom, hf, colliders, forest });
-    this.keys = new Set(); this.vel = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.stride = 0; this.onStep = null;
+    this.keys = new Set(); this.move = { x: 0, y: 0, fast: false }; this.vel = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.stride = 0; this.onStep = null;
     addEventListener('keydown', (e) => this.keys.add(e.code));
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => this.resetInput());
     document.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== dom) return;
-      this.yaw -= e.movementX * 0.0018; this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * 0.0018, -1.4, 1.4);
+      this.lookBy(e.movementX, e.movementY);
     });
+  }
+
+  lookBy(dx, dy) {
+    this.yaw -= dx * 0.0018;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * 0.0018, -1.4, 1.4);
+  }
+
+  resetInput() {
+    this.keys.clear();
+    this.move.x = 0; this.move.y = 0; this.move.fast = false;
   }
 
   place(x, z, azDeg, pitch = 0) {
@@ -23,8 +33,10 @@ export class Player {
   _look() { this.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); }
 
   update(dt) {
-    const k = (c) => (this.keys.has(c) ? 1 : 0), f = k('KeyW') - k('KeyS') + k('ArrowUp') - k('ArrowDown'), s = k('KeyD') - k('KeyA') + k('ArrowRight') - k('ArrowLeft');
-    const sp = (k('ShiftLeft') ? 3.4 : 1.5) / (Math.hypot(f, s) || 1), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
+    const k = (c) => (this.keys.has(c) ? 1 : 0);
+    const f = k('KeyW') - k('KeyS') + k('ArrowUp') - k('ArrowDown') + this.move.y;
+    const s = k('KeyD') - k('KeyA') + k('ArrowRight') - k('ArrowLeft') + this.move.x;
+    const mag = Math.hypot(f, s), sp = ((k('ShiftLeft') || this.move.fast) ? 3.4 : 1.5) / Math.max(1, mag), sn = Math.sin(this.yaw), cs = Math.cos(this.yaw);
     const e = 1 - Math.exp(-dt * 8);
     this.vel.x += ((-sn * f + cs * s) * sp - this.vel.x) * e; this.vel.z += ((-cs * f - sn * s) * sp - this.vel.z) * e;
     const p = this.camera.position; let x = p.x + this.vel.x * dt, z = p.z + this.vel.z * dt;

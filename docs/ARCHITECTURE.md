@@ -35,11 +35,11 @@ The deployed site holds only HTML, CSS and JavaScript. Assets come from R2, and 
 | Path | Responsibility |
 |---|---|
 | `src/main.js` | Startup order, frame loop, test hooks (`window.__qa`) |
-| `src/config.js` | Values that are tuned often: light, LOD distances, shadows |
-| `src/core/` | Preloading, post-processing, planar reflection, adaptive resolution, eye adaptation |
+| `src/config.js` | Values that are tuned often: light, LOD distances, shadows, quality presets |
+| `src/core/` | Preloading, post-processing, planar reflection, adaptive resolution, eye adaptation, quality & low-FPS guard |
 | `src/materials/` | Far lighting, haze, water absorption, granite |
 | `src/world/` | Height data, terrain, forest, water, shore details, trail |
-| `src/player/`, `src/audio/` | Movement and collision, ambience and footsteps |
+| `src/player/`, `src/audio/` | Movement, touch controls and collision, ambience and footsteps |
 | `tools/data/` | Downloads and bakes source data |
 | `tools/qa/` | Screenshots, GPU timing, automated checks |
 | `tools/film/` | Frame-by-frame video recorder |
@@ -94,7 +94,8 @@ There is no dynamic global illumination. Light does not bounce from sunlit groun
 | Photographed clouds instead of volumetric ones | Looks real and has no measurable GPU cost | You cannot fly through them, and ground shadows do not match single clouds |
 | Eye adaptation from tree count | No GPU readback | Only reacts to trees, not to actual brightness |
 | Assets on R2, not in git | Small repository, files shared between projects | The site's domain must be in the bucket's CORS rules |
-| Pause follows pointer lock, not the Esc key | Browsers reserve Esc to release the cursor and do not pass it to the page | Losing the cursor for any reason pauses the game |
+| Pause follows pointer lock, not the Esc key | Browsers reserve Esc to release the cursor and do not pass it to the page | Losing the cursor for any reason pauses the game (on touch devices, a Settings button opens the same overlay instead) |
+| Three quality presets (`High`, `Medium`, `Low`) | Lets weaker GPUs and phones trade shadows, reflection, post-processing and LOD for smooth frames while keeping `High` identical to the reference look | Starts at `High` (or last saved choice) and offers a step-down prompt when FPS stays below 28 for 7 s |
 | `.terrain` and `.sound` extensions | Internet Download Manager intercepts `.bin` and `.mp3` | Unusual names |
 
 ## Checks

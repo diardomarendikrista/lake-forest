@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { positionWorld, cameraPosition, texture, screenUV, vec2, vec3, vec4, time, uniform, exp, sin, normalize, max, dot, smoothstep, mx_noise_float, pow } from 'three/tsl';
+import { positionWorld, cameraPosition, texture, screenUV, vec2, vec3, vec4, time, uniform, exp, sin, normalize, max, dot, mix, smoothstep, mx_noise_float, pow } from 'three/tsl';
 import { rng } from '../core/random.js';
 
 /** Normal map riak yang bisa diulang, dari jumlah gelombang acak. */
@@ -24,7 +24,7 @@ function rippleTexture() {
 export function createWater(env, reflection, wind) {
   const map = rippleTexture(), RINGS = 6;
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  const rings = Array.from({ length: RINGS }, () => uniform(new THREE.Vector4(0, 0, -100, 0))), clock = uniform(0);
+  const rings = Array.from({ length: RINGS }, () => uniform(new THREE.Vector4(0, 0, -100, 0))), clock = uniform(0), reflMix = uniform(1);
   const P = positionWorld.xz, s = (sc, vx, vy) => texture(map, P.div(sc).add(vec2(vx, vy).mul(time))).xy.mul(2).sub(1);
   const V = cameraPosition.sub(positionWorld), dist = V.length(), vd = V.div(dist);
   // Petak angin merambat di permukaan; di luarnya air tetap berayun pelan.
@@ -41,7 +41,9 @@ export function createWater(env, reflection, wind) {
   const F = pow(facing.oneMinus(), 5).mul(0.98).add(0.02);
   // Pantulan meregang tegak, seperti air sungguhan dilihat mendatar.
   const uvR = vec2(screenUV.x, screenUV.y.oneMinus()).add(vec2(slope.x.mul(0.5), slope.y.mul(1.1)).mul(smoothstep(0.3, 6, dist).mul(0.75).add(0.25)));
-  const refl = texture(reflection.target.texture, uvR.clamp(0.002, 0.998)).level(gust.mul(1.3)).rgb;
+  const planar = texture(reflection.target.texture, uvR.clamp(0.002, 0.998)).level(gust.mul(1.3)).rgb;
+  const skyFallback = mix(vec3(0.45, 0.56, 0.72), vec3(0.24, 0.36, 0.52), facing);
+  const refl = mix(skyFallback, planar, reflMix);
   const H = normalize(vd.add(env.sunD));
   const spec = pow(max(dot(N, H), 0), 900).mul(30).mul(env.sunlight());
   m.colorNode = vec4(refl.add(env.sunCol.mul(spec)), F.add(spec).clamp(0, 1));
@@ -58,6 +60,6 @@ export function createWater(env, reflection, wind) {
     const f = camera.getWorldDirection(new THREE.Vector3()), a = Math.atan2(f.z, f.x) + (Math.random() - 0.5) * 1.3, d = 5 + Math.random() * 22, x = camera.position.x + Math.cos(a) * d, z = camera.position.z + Math.sin(a) * d;
     if (height(x, z) < -0.25) ring(x, z, 0.1 + Math.random() * 0.14);
   };
-  mesh.userData = { ring, update };
+  mesh.userData = { ring, update, setReflection: (on) => { reflMix.value = on ? 1 : 0; } };
   return mesh;
 }
