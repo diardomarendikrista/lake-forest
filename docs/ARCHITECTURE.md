@@ -66,6 +66,8 @@ The deployed site holds only HTML, CSS and JavaScript. Assets come from R2, and 
 | Sun | Directional light with a 4096 px shadow map near the player | Real time |
 | Distant sun shadow, sky visibility | `light_far` map, computed from elevation | Baked |
 | Sky light | HDR environment map | Precomputed |
+| Clouds | A real sky photo, read twice at points shifted by the wind and blended (`clouds.js`) | Real time |
+| Cloud shadows | A repeating pattern that moves over the ground and dims the sun | Real time |
 | Small-scale ambient occlusion | GTAO at half resolution, 0.6 m radius | Real time |
 | Occlusion inside tree crowns | Per-vertex `shade` attribute | Built at startup |
 | Light bouncing between needles | Constant approximation in the leaf material | Real time |
@@ -88,6 +90,7 @@ There is no dynamic global illumination. Light does not bounce from sunlit groun
 | Reversed depth buffer | One camera covers 0.12 m to 16 km without flickering surfaces | Some add-ons need workarounds |
 | Depth prepass for near leaves | Hidden leaves are not shaded; forest went from 52 to 57 fps | Near leaves are drawn twice |
 | Adaptive resolution | Keeps the frame rate steady on slower GPUs | Softer image under load |
+| Photographed clouds instead of volumetric ones | Looks real and has no measurable GPU cost | You cannot fly through them, and ground shadows do not match single clouds |
 | Eye adaptation from tree count | No GPU readback | Only reacts to trees, not to actual brightness |
 | Assets on R2, not in git | Small repository, files shared between projects | The site's domain must be in the bucket's CORS rules |
 | Pause follows pointer lock, not the Esc key | Browsers reserve Esc to release the cursor and do not pass it to the page | Losing the cursor for any reason pauses the game |
@@ -95,10 +98,11 @@ There is no dynamic global illumination. Light does not bounce from sunlit groun
 
 ## Checks
 
-Run these after a change. Close other 3D applications first, because they distort GPU timing.
+Run `pnpm check` after a change. It runs every check below and takes about three minutes. Close other 3D applications first, because they distort GPU timing.
 
 | Command | Checks |
 |---|---|
+| `node tools/qa/look.mjs` | Six fixed views still match `docs/reference/`, and the triangle count has not grown |
 | `node tools/qa/floating.mjs` | Objects touch the ground |
 | `node tools/qa/trunk.mjs` | The camera does not enter tree trunks |
 | `node tools/qa/walk.mjs 0 360 14` | No stutter around the whole lake |

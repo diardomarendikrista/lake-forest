@@ -1,4 +1,4 @@
-# Lake Forest
+# Lake & Forest
 
 A quiet mountain lake to walk around and relax in, running in the browser. Built with three.js r188, WebGPU and TSL.
 
@@ -24,6 +24,7 @@ Open http://localhost:3010. You need a recent Chrome or Edge with WebGPU. A fres
 
 - [Architecture](docs/ARCHITECTURE.md): how the scene works, design decisions and checks
 - [Assets](docs/ASSETS.md): sources and licences
+- [Rules for AI agents](AGENTS.md)
 
 ## Assets
 

@@ -26,7 +26,7 @@ Licence: [CC0](https://polyhaven.com/license).
 | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Textures | Rob Tuytel, Rico Cilliers |
 | [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Textures | Amal Kumar |
 | [Pine Bark](https://polyhaven.com/a/pine_bark) | Textures | Dimitrios Savva |
-| [Rustig Koppie (Pure Sky)](https://polyhaven.com/a/rustig_koppie_puresky) | Sky | Greg Zaal, Jarod Guest |
+| [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Sky and clouds | Greg Zaal, Jarod Guest |
 
 Only the branch textures of Pine Tree 01 are used.
 

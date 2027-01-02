@@ -129,7 +129,7 @@ export async function createShore(hf, env, view, forest, trail) {
 
   // ---- Kayu mati: tenggelam di air dangkal dan tergeletak di tepi.
   const lp = parts(log)[0], lm = new THREE.MeshPhysicalNodeMaterial({ map: lp.m.map, normalMap: lp.m.normalMap, roughness: 0.9 });
-  lm.colorNode = mix(vec3(luminance(texture(lp.m.map, uv()).rgb)), texture(lp.m.map, uv()).rgb, 0.35).mul(mix(vec3(0.62, 0.57, 0.5), vec3(1.2, 0.93, 0.6), smoothstep(0.05, -0.1, positionWorld.y)));
+  lm.colorNode = mix(vec3(luminance(texture(lp.m.map, uv()).rgb)), texture(lp.m.map, uv()).rgb, 0.35).mul(mix(vec3(1.5, 1.34, 1.14), vec3(1.2, 0.93, 0.6), smoothstep(0.05, -0.1, positionWorld.y)));
   lm.specularIntensityNode = smoothstep(-0.03, 0.01, positionWorld.y).mul(0.6);
   still(lm); const logs = [], lu = underside(lp.g), lb = lp.g.boundingBox, alongX = lb.max.x - lb.min.x >= lb.max.z - lb.min.z;
   // Kayu mengikuti lereng dan sebagian badannya terbenam. Kayu yang menembus batang pohon hidup atau batu dibuang.

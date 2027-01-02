@@ -10,7 +10,8 @@ export async function preloadAll(onProgress) {
     for (let attempt = 1; ; attempt++) {
       let got = 0;
       try {
-        const r = await fetch(url);
+        // Percobaan ulang memakai alamat unik supaya jawaban rusak di cache tidak dipakai lagi.
+        const r = await fetch(attempt > 1 ? `${url}${url.includes('?') ? '&' : '?'}retry=${Date.now()}` : url);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const parts = [], reader = r.body?.getReader();
         for (let c; reader && !(c = await reader.read()).done;) { parts.push(c.value); got += c.value.length; done += c.value.length; onProgress(done, total); }

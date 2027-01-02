@@ -82,7 +82,7 @@ export class Forest {
     // Cahaya tembus daun saat melihat ke arah matahari; ikut gelap di dalam tajuk.
     const back = max(dot(normalize(positionWorld.sub(cameraPosition)), env.sunD), 0).pow(5);
     // `bounce`: cahaya yang memantul antar jarum di dalam tajuk. Tanpa ini sisi yang membelakangi matahari hitam pekat.
-    const bounce = vec3(0.16, 0.19, 0.11).mul(env.farLight().g), glow = (rgb) => rgb.mul(vec3(1.0, 1.05, 0.4)).mul(back).mul(shade.pow(3)).mul(env.farLight().r).mul(0.8).add(rgb.mul(tint).mul(bounce));
+    const bounce = vec3(0.16, 0.19, 0.11).mul(env.farLight().g), glow = (rgb) => rgb.mul(vec3(1.0, 1.05, 0.4)).mul(back).mul(shade.pow(3)).mul(env.sunlight()).mul(0.8).add(rgb.mul(tint).mul(bounce));
     leaf.emissiveNode = glow(t.rgb);
 
     // Pohon dekat: bahan sama, tekstur ranting satuan.

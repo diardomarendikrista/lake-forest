@@ -43,7 +43,7 @@ export function createWater(env, reflection, wind) {
   const uvR = vec2(screenUV.x, screenUV.y.oneMinus()).add(vec2(slope.x.mul(0.5), slope.y.mul(1.1)).mul(smoothstep(0.3, 6, dist).mul(0.75).add(0.25)));
   const refl = texture(reflection.target.texture, uvR.clamp(0.002, 0.998)).level(gust.mul(1.3)).rgb;
   const H = normalize(vd.add(env.sunD));
-  const spec = pow(max(dot(N, H), 0), 900).mul(30).mul(env.farLight().r);
+  const spec = pow(max(dot(N, H), 0), 900).mul(30).mul(env.sunlight());
   m.colorNode = vec4(refl.add(env.sunCol.mul(spec)), F.add(spec).clamp(0, 1));
   m.fog = false;
   const g = new THREE.CircleGeometry(185, 96); g.rotateX(-Math.PI / 2);

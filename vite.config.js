@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { defineConfig } from 'vite';
-import { CDN, DIR, LIST, keyOf, scan } from './tools/asset_list.mjs';
+import { CACHE, CDN, DIR, LIST, keyOf, scan } from './tools/asset_list.mjs';
 
 /**
  * Daftar aset [nama, ukuran, alamat] untuk layar muat.
@@ -16,7 +16,7 @@ function assetManifest() {
     load(s) {
       if (s !== '\0' + id) return null;
       const list = local ? scan() : JSON.parse(fs.readFileSync(LIST, 'utf8'));
-      return `export default ${JSON.stringify(Object.entries(list).map(([n, [size, md5]]) => [n, size, local ? '/assets/' + n : `${CDN}/${keyOf(n)}?v=${md5.slice(0, 8)}`]))}`;
+      return `export default ${JSON.stringify(Object.entries(list).map(([n, [size, md5]]) => [n, size, local ? '/assets/' + n : `${CDN}/${keyOf(n)}?v=${md5.slice(0, 8)}.${CACHE}`]))}`;
     },
   };
 }

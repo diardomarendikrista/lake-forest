@@ -1,5 +1,5 @@
 {
-  "name": "danau-pinus",
+  "name": "lake-forest",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,7 @@
     "assets:fetch": "node tools/data/fetch_polyhaven.mjs && .venv/Scripts/python tools/data/fetch_geo.py",
     "assets:bake": "node tools/bake_all.mjs",
     "assets:publish": "node tools/publish_assets.mjs",
+    "check": "node tools/qa/check.mjs",
     "shot": "node tools/qa/shot.mjs"
   },
   "dependencies": {

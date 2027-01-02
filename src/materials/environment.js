@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { vec2, vec3, vec4, float, texture, positionWorld, cameraPosition, output, uniform, exp, max, mix, Fn, dot, normalize, smoothstep, clamp } from 'three/tsl';
 import { CONFIG } from '../config.js';
+import { cloudShadow } from './clouds.js';
 
 /** Data cahaya jarak jauh hasil bake: R bayangan matahari, G langit terlihat, B kepadatan hutan. */
 export function createEnvironment({ lightFar, farHalf, sunDir }) {
@@ -8,6 +9,9 @@ export function createEnvironment({ lightFar, farHalf, sunDir }) {
   const sunCol = uniform(new THREE.Vector3(...CONFIG.sunColor).multiplyScalar(CONFIG.sunIntensity));
   const uvAt = (xz) => xz.add(farHalf).div(2 * farHalf);
   const farLight = (xz = positionWorld.xz) => texture(lightFar, uvAt(xz));
+
+  // Matahari yang sampai ke tanah: terhalang gunung (bake) dan awan yang lewat.
+  const clouds = cloudShadow(), sunlight = () => farLight().r.mul(clouds(positionWorld.xz));
 
   // Haze udara jarak kilometer + serapan air untuk apa pun di bawah y = 0. Berlaku ke semua material.
   const atmosphere = Fn(() => {
@@ -29,7 +33,7 @@ export function createEnvironment({ lightFar, farHalf, sunDir }) {
     return vec4(col.mul(h).add(air.mul(h.oneMinus())), output.a);
   })();
 
-  return { sunD, sunCol, uvAt, farLight, atmosphere, lightFar };
+  return { sunD, sunCol, uvAt, farLight, sunlight, atmosphere, lightFar };
 }
 
 /** Normal map triplanar di ruang dunia (campuran "whiteout"). */

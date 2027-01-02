@@ -19,5 +19,5 @@ try {
   for (const [k, ms] of [['KeyS', 3000], ['KeyD', 3000], ['KeyW', 6000]]) { await p.keyboard.down(k); await new Promise((r) => setTimeout(r, ms)); await p.keyboard.up(k); console.log(k, await pos()); }
   const f = (await p.evaluate(() => window.__f)).sort((x, y) => x - y), q = (k) => +f[(f.length * k) | 0].toFixed(1);
   console.log('mulai', a, '| frame ms median', q(0.5), 'p95', q(0.95), 'p99', q(0.99), 'maks', q(0.9999), '| skala', (await p.evaluate(() => window.__qa.scale())).toFixed(2), '| suara', JSON.stringify(await p.evaluate(() => window.__qa.audio())));
-  await p.screenshot({ path: `docs/reviews/${process.argv[2] ?? 'main'}-jalan.jpg`, type: 'jpeg', quality: 88 }); console.log('unduhan aset setelah Masuk:', req); console.log('galat', [...new Set(errs)].slice(0, 5));
+  await p.screenshot({ path: `docs/reviews/${process.argv[2] ?? 'main'}-jalan.jpg`, type: 'jpeg', quality: 88 }); console.log('unduhan aset setelah Masuk:', req); console.log('galat', [...new Set(errs)].slice(0, 5)); if (errs.length || req) code = 1;
 } catch (e) { console.log('GAGAL', e.message); code = 1; } finally { await b.close(); await s.close(); process.exit(code); }

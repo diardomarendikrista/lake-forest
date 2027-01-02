@@ -9,7 +9,7 @@ const MODELS = ['fir_sapling_medium', 'boulder_01', 'namaqualand_boulder_04', 'n
   'dead_tree_trunk_02', 'shrub_04', 'grass_medium_01', 'fern_02', 'pine_roots', 'dry_branches_medium_01', 'tree_stump_01', 'single_root'];
 const TEXTURES = ['marble_cliff_05', 'forrest_ground_01', 'forrest_ground_03',
   'river_small_rocks', 'ganges_river_pebbles', 'pine_bark'];
-const HDRIS = ['rustig_koppie_puresky', 'kloofendal_48d_partly_cloudy_puresky'];
+const HDRIS = { kloofendal_48d_partly_cloudy_puresky: 'kloofendal_48d_8k' };
 
 const files = (id) => fetch('https://api.polyhaven.com/files/' + id, H).then((r) => r.json());
 const jobs = [];
@@ -35,7 +35,7 @@ await Promise.all([
     for (const [k, n] of [['Diffuse', 'diff'], ['nor_gl', 'nor'], ['Rough', 'rough'], ['Displacement', 'disp']])
       if (f[k]?.['2k']?.jpg) add(f[k]['2k'].jpg.url, `textures/${id}/${n}.jpg`);
   }),
-  ...HDRIS.map(async (id) => add((await files(id)).hdri['4k'].hdr.url, `hdri/${id}.hdr`)),
+  ...Object.entries(HDRIS).map(async ([id, name]) => add((await files(id)).hdri['8k'].hdr.url, `hdri/${name}.hdr`)),
 ]);
 console.log(jobs.length, 'berkas');
 let i = 0;

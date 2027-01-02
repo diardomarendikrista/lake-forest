@@ -1,5 +1,4 @@
 import * as THREE from 'three/webgpu';
-import { equirectUV, positionWorldDirection, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { CONFIG } from './config.js';
 import { loading } from './core/loadingScreen.js';
 import { preloadAll, releaseAssets } from './core/preload.js';
@@ -7,6 +6,7 @@ import { loadHDR, loadJSON, loadTexture } from './core/assets.js';
 import { PlanarReflection } from './core/reflection.js';
 import { createPost } from './core/post.js';
 import { createEnvironment } from './materials/environment.js';
+import { cloudSky } from './materials/clouds.js';
 import { Heightfield } from './world/heightfield.js';
 import { createTerrain } from './world/terrain.js';
 import { createWater } from './world/water.js';
@@ -48,21 +48,18 @@ const hf = await Heightfield.load(), meta = hf.meta, view = { x: meta.view[0], z
 { const a = THREE.MathUtils.degToRad(view.az); let t = -15; while (hf.height(view.x + Math.sin(a) * t, view.z - Math.cos(a) * t) > 0.06 && t < 60) t += 0.25; t -= 0.8; view.x += Math.sin(a) * t; view.z -= Math.cos(a) * t; }
 
 const trail = new Trail(hf);
-const [lightFar, sky, skyEnv, skyInfo] = await Promise.all([loadTexture('terrain/light_far.webp', { srgb: false, repeat: false, flipY: false }), loadHDR('sky/sky_top.hdr'), loadHDR('sky/sky_1k.hdr'), loadJSON('sky/sky.json')]);
+const [lightFar, sky, skyEnv, skyInfo] = await Promise.all([loadTexture('terrain/light_far.webp', { srgb: false, repeat: false, flipY: false }), loadTexture('sky/cloud_top.webp', { srgb: false, anisotropy: 1 }), loadHDR('sky/cloud_1k.hdr'), loadJSON('sky/cloud.json')]);
 const env = createEnvironment({ lightFar, farHalf: hf.far.half, sunDir: meta.sun });
 scene.fogNode = env.atmosphere;
 
 // Putar langit supaya matahari di foto langit searah dengan cahaya matahari.
-const dirFromU = (u) => (u - 0.5) * Math.PI * 2, sunAng = Math.atan2(meta.sun[2], meta.sun[0]), rot = sunAng - dirFromU(skyInfo.sunU);
-{
-  const d = positionWorldDirection, c = Math.cos(-rot), s = Math.sin(-rot);
-  const r = vec3(d.x.mul(c).sub(d.z.mul(s)), d.y.max(0.004), d.x.mul(s).add(d.z.mul(c)));
-  scene.backgroundNode = vec4(texture(sky, equirectUV(r).sub(vec2(0, 0.5)).mul(vec2(1, 2))).level(0).rgb.mul(1.2), 1);
-}
+const rot = Math.atan2(meta.sun[2], meta.sun[0]) - (skyInfo.sunU - 0.5) * Math.PI * 2;
+sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter; sky.wrapT = THREE.ClampToEdgeWrapping;
+scene.backgroundNode = cloudSky(sky, skyInfo.scale * 1.2, rot, meta.sun);
 scene.environment = skyEnv; scene.environmentIntensity = CONFIG.envIntensity; scene.environmentRotation.y = rot;
 
 const sun = new THREE.DirectionalLight(0xffffff, 1), sunV = new THREE.Vector3(...meta.sun);
-sun.colorNode = env.sunCol.mul(env.farLight().r);
+sun.colorNode = env.sunCol.mul(env.sunlight());
 sun.castShadow = true; sun.shadow.mapSize.set(CONFIG.shadow.size, CONFIG.shadow.size);
 Object.assign(sun.shadow.camera, { left: -CONFIG.shadow.half, right: CONFIG.shadow.half, top: CONFIG.shadow.half, bottom: -CONFIG.shadow.half, near: 1, far: 320 });
 sun.shadow.normalBias = 0.06; sun.shadow.bias = -0.0004; sun.shadow.radius = 2;
@@ -170,7 +167,7 @@ window.__qa = {
     forest.update(camera.position); shore.userData.update(camera.position); terrain.userData.update(camera.position);
     eye.update(dt, camera); ambience.update(dt, camera, hf); water.userData.update(dt, camera, H); frame();
   },
-  settle(pos) { camera.position.set(...pos); settle(); }, fullSize: () => { resolution.max = resolution.scale = 1; renderer.setPixelRatio(1); }, splash: (x, z, p) => water.userData.ring(x, z, p), canvas: renderer.domElement,
+  settle(pos) { camera.position.set(...pos); settle(); }, fullSize: () => { resolution.max = resolution.scale = 1; renderer.setPixelRatio(1); }, splash: (x, z, p) => water.userData.ring(x, z, p), canvas: renderer.domElement, info: renderer.info,
   panel: () => { stats.toggle(); }, resume: () => { lastT = performance.now(); renderer.setAnimationLoop(loop); },
   audio: () => ({ beds: Object.keys(ambience.beds), birds: ambience.birds.length, state: ambience.ctx?.state, dB: ambience.meter && ambience.level() }), ring: (x, z, p) => { water.userData.ring(x, z, p); water.userData.update(1.6, camera, () => 1); }, scale: () => resolution.scale, camera,
   stats: () => ({ forest: forest.stats, shore: shore.userData.stats, view }),

@@ -6,6 +6,9 @@ import { createHash } from 'node:crypto';
 export const CDN = 'https://files.diardo.my.id', BUCKET = 'public';
 export const DIR = path.resolve(import.meta.dirname, '../public/assets'), LIST = path.resolve(import.meta.dirname, '../assets.json');
 
+// Naikkan setelah mengubah aturan CORS bucket: jawaban lama tanpa izin masih tersimpan di cache Cloudflare dan browser.
+export const CACHE = 2;
+
 /** Terrain hanya berlaku untuk danau ini. Model, tekstur, daun, langit, dan suara bisa dipakai proyek lain. */
 export const keyOf = (name) => (name.startsWith('terrain/') ? 'lake-and-forest/' : 'aaa/') + name;
 
