@@ -37,6 +37,7 @@ Never claim a frame rate, a fix or a test result that you did not measure.
 - About 60 fps at 1080p on an RTX 3050 Ti Laptop with 4 GB. Every new effect needs a measured cost: `node tools/qa/cost.mjs`. GPU timings are wrong while another 3D program is running.
 - No stutter while walking. Build new content in small pieces across frames, as `src/world/stream.js` does.
 - Objects touch the ground. Place them with `seat()` from `src/world/seat.js`.
+- Loading must not freeze the browser. All tabs share one GPU process, so one long GPU call blocks every tab. Upload textures and compile shaders in small steps through `src/core/warmup.js`.
 - Nothing downloads after the Start button. New assets go through the preload list.
 - The interface is in short, plain English. No poetic lines.
 
@@ -48,6 +49,7 @@ Never claim a frame rate, a fix or a test result that you did not measure.
 | `reflection.js` | Do not replace it with the three.js reflector. That one loses objects |
 | Near trees in `forest.js` | Leaves are drawn twice: depth first, then colour with an equal-depth test. Both passes must move identically |
 | `trail.js` | It edits the height data, so it must run before terrain, trees and shore |
+| `warmup.js` | It wraps an internal three.js function (r188) because `compileAsync` skips shadow maps. Check it after every three.js update. Anything drawn only once must not go through it: three skips objects whose shader is not ready |
 | Water level | It is `y = 0`. Some dry land in the data lies at exactly 0.02 m |
 | Sun direction | It is tied to the sky image (`bake_sky.py`) and the baked `light_far` map. Change all three together |
 | Sunlight in a material | Use `env.sunlight()`, not `env.farLight().r`. Otherwise cloud shadows are missing there |

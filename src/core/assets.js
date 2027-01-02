@@ -2,11 +2,12 @@ import * as THREE from 'three/webgpu';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetURL } from './preload.js';
+import { queueUpload } from './warmup.js';
 
 const tex = new THREE.TextureLoader();
 
 export async function loadTexture(path, { srgb = true, repeat = true, anisotropy = 8, flipY = true } = {}) {
-  const t = await tex.loadAsync(assetURL(path));
+  const t = await tex.loadAsync(assetURL(path)); queueUpload(t, assetURL(path));
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = anisotropy;

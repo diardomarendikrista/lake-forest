@@ -89,6 +89,7 @@ There is no dynamic global illumination. Light does not bounce from sunlit groun
 | Custom planar reflection | The reflector in three.js r188 loses objects with a reversed depth buffer | More code to maintain |
 | Reversed depth buffer | One camera covers 0.12 m to 16 km without flickering surfaces | Some add-ons need workarounds |
 | Depth prepass for near leaves | Hidden leaves are not shaded; forest went from 52 to 57 fps | Near leaves are drawn twice |
+| Shaders compile in the background while loading, textures upload one at a time (`warmup.js`) | On a first visit, another tab froze for 3.3 s in total before this and 0 s after (RTX 3050 Ti Laptop, 1080p) | Wraps an internal three.js function, so check it after every three.js update |
 | Adaptive resolution | Keeps the frame rate steady on slower GPUs | Softer image under load |
 | Photographed clouds instead of volumetric ones | Looks real and has no measurable GPU cost | You cannot fly through them, and ground shadows do not match single clouds |
 | Eye adaptation from tree count | No GPU readback | Only reacts to trees, not to actual brightness |

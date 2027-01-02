@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { CONFIG } from './config.js';
 import { loading } from './core/loadingScreen.js';
 import { preloadAll, releaseAssets } from './core/preload.js';
+import { compileInBackground, uploadTextures } from './core/warmup.js';
 import { loadHDR, loadJSON, loadTexture } from './core/assets.js';
 import { PlanarReflection } from './core/reflection.js';
 import { createPost } from './core/post.js';
@@ -115,13 +116,16 @@ const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt 
 
 // Pemanasan: gambar sungguhan ke segala arah supaya semua shader dan tekstur sudah di GPU sebelum pemain masuk.
 // Material dimunculkan satu per satu (lewat layer) supaya kompilasi shader terbagi dan bilah progres terus bergerak.
+await uploadTextures(renderer, (f) => loading.set(0.85 + f * 0.04, 'Almost ready'));
 {
+  const compile = compileInBackground(renderer, scene);
   const groups = new Map();
   scene.traverse((o) => { if (o.isMesh) { const g = groups.get(o.material) ?? []; g.push({ o, mask: o.layers.mask, cull: o.frustumCulled }); groups.set(o.material, g); o.layers.mask = 0; } });
   const list = [...groups.values()], dirs = 8, total = list.length + 1 + dirs; let n = 0;
   const step = async () => {
-    await loading.set(0.85 + (n++ / total) * 0.15, 'Almost ready');
+    await loading.set(0.89 + (n++ / total) * 0.11, 'Almost ready');
     frame(); frame(); // dua frame: peta bayangan hanya digambar selang satu frame
+    if (compile.pending) { await compile.ready(); frame(); frame(); } // sekarang semuanya sungguh digambar
     await renderer.backend.device.queue.onSubmittedWorkDone();
   };
   await step();
@@ -134,6 +138,7 @@ const loop = () => { const t = performance.now(), real = (t - lastT) / 1000, dt 
     player.place(view.x, view.z, view.az + (i / dirs) * 360, 0.02); forest.update(camera.position, true);
     await step();
   }
+  compile.stop();
 }
 releaseAssets(); booted = true;
 lastT = performance.now(); resolution.reset(); renderer.setAnimationLoop(loop);
