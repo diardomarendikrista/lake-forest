@@ -55,7 +55,7 @@ Publishing needs `wrangler login`. It uploads changed files and rewrites `assets
 
 ## Record a video
 
-`node tools/film/film.mjs` writes a 58-second 2560×1440 film to `film/`. Add `--potret` for a 1080×1920 version for Reels and Stories, framed on its own rather than cropped. It needs ffmpeg and local assets in `public/assets`. Add `--coba` to render still previews instead. The film draws trees in detail further than the game does (55 and 110 m instead of 21 and 55 m), which is too heavy to play but fine for rendering frame by frame.
+`node tools/film/film.mjs` writes a 52-second 2560×1440 film to `film/`. Add `--potret` for a 1080×1920 version for Reels and Stories, framed on its own rather than cropped. It needs ffmpeg and local assets in `public/assets`. Add `--coba` to render still previews instead. The film draws trees in detail further than the game does (55 and 110 m instead of 21 and 55 m), which is too heavy to play but fine for rendering frame by frame. Shots that approach the forest from far away do the opposite and keep the flat distant trees until close, because the 3D models look thinner.
 
 ## Licence
 
